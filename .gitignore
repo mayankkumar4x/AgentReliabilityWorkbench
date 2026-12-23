@@ -1,0 +1,29 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+
+# Local shop databases and logs
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite*-*
+*.log
+
+# Operating system files
+Thumbs.db
+.DS_Store
