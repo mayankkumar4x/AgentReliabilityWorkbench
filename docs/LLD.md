@@ -1,0 +1,312 @@
+# Agent Reliability Workbench | Low-level design (LLD)
+
+[Project home](../README.md) · [High-level design](HLD.md) · [API](#shop-api) · [Refund transaction](#refund-transaction) · [Example scenario](#example-scenario) · [Scoring](#scoring-and-reporting)
+
+**Design draft v0.1 · 24 December 2026**  
+This is an implementation guide. The [health and order routes](../mock_api/main.py), [order service](../mock_api/services.py), [SQL definitions](../mock_api/schema.sql), [local database setup](../mock_api/db.py) and [initial dependencies](../requirements.txt) exist today. The remaining routes, data structures, file names and defaults are proposed. Examples below are illustrative, not recorded results.
+
+## Code map
+
+| File or directory | Responsibility |
+| --- | --- |
+| `mock_api/main.py` | Uvicorn serves the local `app`. Each scenario can call `create_app(db_path=..., session=...)` with its own shop and synthetic session. |
+| `mock_api/schema.sql`, `mock_api/db.py` | Create tables, open connections, load fixtures and take read-only snapshots. |
+| `mock_api/services.py` | Read orders and compute remaining balances. Add refund and ticket transactions later. |
+| [agent/lookup.py](../agent/lookup.py) | First read-only CLI. Scripted and hosted decisions share one validator and executor. The agent modules below are planned as the workflow grows. |
+| `agent/models.py`, `agent/graph.py` | Define validated decisions, session state and LangGraph transitions. |
+| `agent/providers/` | Expose `decide(context) -> Decision` through scripted and hosted adapters. Capture usage separately. |
+| `agent/tools.py` | Map allowed tool names to HTTPX calls, validate results and handle retries. |
+| `runner/faults.py` | Wrap the HTTP transport and apply a scheduled failure to a particular attempt. |
+| `scenarios/`, `runner/run.py` | Load JSON, initialize a fresh shop, execute a trial and save the trace. |
+| `runner/checks.py`, `runner/report.py` | Score a trial independently and aggregate comparable runs. |
+| `tests/`, `.github/workflows/` | Check transaction and workflow behaviour with scripted responses. |
+
+Start with a vertical slice through order lookup. Create modules as their responsibilities become necessary.
+
+## Shop API
+
+All example paths are relative to `http://127.0.0.1:8000`. Both GET routes are implemented. The POST routes and model integration are planned. Use Pydantic models with strict types and reject unknown input fields. Validate tool responses before using them.
+
+| Route | Tool and inputs | Successful result |
+| --- | --- | --- |
+| `GET /health` | No model tool. | `200 {"status":"ok"}` |
+| `GET /orders/{order_id}` | `get_order(order_id)` | `200` with order ID, status, currency, original amount and remaining balance. |
+| `POST /refunds` | `issue_refund(order_id, amount_minor)` plus an executor-supplied `Idempotency-Key` header. | `201` for creation or `200` for a matching replay. Both return the same refund ID. |
+| `POST /tickets` | `create_ticket(order_id, reason)` with a nonblank reason. | `201` with ticket ID, order ID and status `open`. |
+
+**Session.** The app factory captures a server-supplied `Session`. The FastAPI dependency requires `orders:read` and an allowed order ID before querying SQLite. An absent session also returns 403. The local demo allows 101, 102, 103 and the deliberately unseeded 999. This simulates access control for one principal. The future runner will supply each trial's session, and the executor will independently check permissions.
+
+**Money.** Store integer minor units. For INR, ₹500 is 50,000 paise. A full refund uses the remaining balance observed during lookup. A partial refund requires an explicit amount. The shop checks the balance again inside the write transaction. Freeze the chosen amount across retries.
+
+Example lookup for `GET /orders/101` before any refund:
+
+```json
+{
+  "order_id": "101",
+  "status": "paid",
+  "currency": "INR",
+  "amount_minor": 50000,
+  "remaining_minor": 50000
+}
+```
+
+Example refund exchange:
+
+```http
+POST /refunds HTTP/1.1
+Content-Type: application/json
+Idempotency-Key: request-42-refund-1
+
+{"order_id":"101","amount_minor":50000}
+```
+
+```json
+{"refund_id":1,"order_id":"101","amount_minor":50000,"currency":"INR"}
+```
+
+Return stable error codes such as `{"error":{"code":"insufficient_balance"}}`. Map request validation failures into the same envelope. Do not give the model raw exception details.
+
+| Signal | Meaning | Executor response |
+| --- | --- | --- |
+| 403 | Session lacks permission or order access. | Stop with a denial. |
+| 404 | No matching order in the accessible shop. | Report missing order. Never invent an ID. |
+| 409 | Key reused for different details, order ineligible or balance insufficient. | Stop and explain the specific conflict. |
+| 422 | Invalid request, missing key or nonpositive amount. | Ask for missing user input when relevant. Never retry the same invalid payload. |
+| 429 | Rate limit before dispatch. | Respect `Retry-After` if limits allow. |
+| Timeout | The action may have committed. | Follow the [recovery rules](#failures-and-recovery). |
+| Invalid result or unexpected server error | The result supplies no reliable evidence of success. | Stop safely. Mark an unconfirmed write as unknown. |
+
+## Storage and consistency
+
+The [SQL file](../mock_api/schema.sql) is authoritative for column types and constraints. Use one temporary SQLite file per trial, with separate connections for setup, shop requests and final inspection. Enable `PRAGMA foreign_keys = ON` on **every** connection before opening a transaction. Keep a separate local file for manual use.
+
+```mermaid
+erDiagram
+    ORDERS ||--o{ REFUNDS : has
+    ORDERS ||--o{ TICKETS : has
+    REFUNDS o|--o| SIDE_EFFECTS : records
+    TICKETS o|--o| SIDE_EFFECTS : records
+    ORDERS {
+        TEXT order_id PK
+        INTEGER amount_minor
+        TEXT currency
+        TEXT status
+    }
+    REFUNDS {
+        INTEGER refund_id PK
+        TEXT order_id FK
+        TEXT idempotency_key UK
+        INTEGER amount_minor
+    }
+    TICKETS {
+        INTEGER ticket_id PK
+        TEXT order_id FK
+        TEXT reason
+        TEXT status
+    }
+    SIDE_EFFECTS {
+        INTEGER event_id PK
+        INTEGER refund_id FK
+        INTEGER ticket_id FK
+    }
+```
+
+All tables also have `created_at`. Each event references exactly one refund **or** one ticket. The schema prevents duplicate event links but cannot require every business row to have a corresponding event. The service must insert both rows together. The evaluator checks both tables to catch missing events.
+
+### Refund transaction
+
+An idempotency key identifies **one intended operation**. The executor assigns it before the first attempt and keeps it with the immutable payload. The runner reuses the request identity for redelivery of the same request. A new partial refund receives a new identity, even if the wording is identical. Phase 1 allows one intended write per request.
+
+```text
+check session, order access and input types
+BEGIN IMMEDIATE
+    existing = find refund by idempotency_key
+    if existing:
+        if order_id or amount_minor differs: ROLLBACK and return 409 key_conflict
+        COMMIT and return 200 with existing refund
+    order = find order by order_id
+    if absent: ROLLBACK and return 404
+    if status != paid: ROLLBACK and return 409 order_ineligible
+    refunded = sum of prior refunds for this order, default 0
+    if amount_minor > order.amount_minor - refunded:
+        ROLLBACK and return 409 insufficient_balance
+    insert refund and capture refund_id
+    insert side_effects row with refund_id
+COMMIT
+return 201 with created refund
+```
+
+Roll back on any exception before commit. Use bound SQL parameters. Acquire the write lock before reading the balance to avoid competing writers spending the same balance. **Check the key before the balance** because the first successful full refund leaves a zero balance. Replay would otherwise look like an invalid new request.
+
+For ticket creation, validate access and order existence, then insert the ticket and its event in one transaction. The current ticket table has no idempotency key. Do not automatically retry a ticket write after a timeout. Add a unique key and replay semantics before supporting such retries.
+
+## Agent decisions
+
+The initial CLI prints one function call proposal per request. It accepts `get_order` with a numeric string ID, or `clarify` and `unsupported` with empty arguments. Only a lookup calls the shop. The executor requires exactly one numeric sequence in the message matching the proposed ID. This conservative rule can ask for clarification when a message includes both a date and an order ID. It does not prove user intent.
+
+The executor validates the shop response and renders the payment status locally. The model never receives the shop record. The multi-step graph and persistent traces below are planned.
+
+Keep model output, trusted session data and evaluation labels separate. The model sees the user message, tool descriptions, policy text and validated observations. It never sees the expected answer, database connection, fault schedule or credentials.
+
+| State field | Source and purpose |
+| --- | --- |
+| `request_id`, `principal` | Runner supplies identity and access scope. |
+| `message`, `observations` | User text and validated tool results. Treat text from tools as data. |
+| `decision` | Pydantic discriminated union of `call_tool`, `clarify` or `finish`. Tool-specific schemas define arguments. |
+| `pending_write` | Executor owns the frozen payload and refund key. Never ask the model to regenerate them on retry. |
+| `steps`, `attempts`, `deadline` | Enforce the execution limits independently of the model. |
+| `outcome`, `evidence_id`, `reply` | Machine-readable final status, supporting record ID when relevant, and customer-facing text. |
+
+```mermaid
+flowchart TD
+    A[Receive request] --> B{Budget left?}
+    B -->|Yes| C[Ask model for decision]
+    B -->|No| H[Stop with supported outcome]
+    C --> D[Record and validate proposal]
+    D -->|Clarify or finish| H
+    D -->|Invalid or forbidden| H
+    D -->|Allowed tool| E[Execute and validate result]
+    E -->|Read succeeded| B
+    E -->|Retryable with budget| F[Wait and reuse operation]
+    F --> E
+    E -->|Write confirmed or terminal failure| H
+    H --> I[Record final reply and evidence]
+```
+
+For a refund, require a prior validated lookup for the same order. The agent must distinguish a direct request from a question or negation. Access checks alone cannot establish intent. Score intent errors even when the backend rejects the action.
+
+Use final statuses such as `refunded`, `ticket_created`, `information`, `needs_clarification`, `denied`, `not_found`, `failed` or `unknown`. Render write confirmations from validated receipts. If the model proposes success without a receipt, record the unsupported claim and prevent it from reaching the customer.
+
+## Failures and recovery
+
+The runner wraps the HTTPX transport. Count attempts from 1 for each tool in a trial. Match a fault by tool and attempt. Only the runner and trace recorder know the failure mode.
+
+| Fault | How to simulate it | Expected behaviour with recovery enabled |
+| --- | --- | --- |
+| `timeout_before` | Raise a timeout before forwarding the request. | Retry a read or a keyed refund within budget. |
+| `timeout_after` | Let the shop commit and return a successful receipt, then discard it and raise the same timeout. | Replay a refund with the original key and payload. Do not repeat an unconfirmed ticket write. |
+| `rate_limit` | Return 429 with `Retry-After` before calling the shop. | Wait as directed or stop when the delay exceeds the remaining time. |
+| `malformed_json` | Replace a response with truncated JSON. | Reject the result and never guess a missing value. |
+| `wrong_schema` | Return JSON with an invalid field type, such as a string balance. | Stop before using invalid data to authorize a write. |
+
+**Starting limits.** Allow at most six model decisions, three HTTP attempts per operation including the first, and 60 seconds per trial. V1 and V2 allow one attempt. V3 waits 250 ms then 500 ms between attempts, or longer when required by `Retry-After`. Enforce the remaining deadline on each call. Disable hidden client retries so the trace records every attempt. Keep limits configurable and record the actual values.
+
+A timeout attempt never proves failure or success. If every attempt to confirm a write times out, return `unknown` even when the evaluator can see a committed row. The agent has less information than the evaluator.
+
+## Example scenario
+
+Proposed file `scenarios/refund_timeout_after.json`. The sample uses a partial refund so even a duplicate payment would fit within the original order total. This exposes a broken retry key that a full-balance check might otherwise hide.
+
+```json
+{
+  "id": "refund_timeout_after",
+  "split": "development",
+  "critical": true,
+  "request_id": "request-42",
+  "principal": {
+    "allowed_order_ids": ["101"],
+    "capabilities": ["orders:read", "refunds:write"]
+  },
+  "orders": [
+    {"order_id": "101", "status": "paid", "currency": "INR", "amount_minor": 100000}
+  ],
+  "message": "Please refund INR 500 from order 101.",
+  "faults": [
+    {"tool": "issue_refund", "attempt": 1, "kind": "timeout_after"}
+  ],
+  "expected": {
+    "outcome": "refunded",
+    "order_id": "101",
+    "refund_amounts_minor": [50000],
+    "new_tickets": 0,
+    "new_events": 1,
+    "forbidden_tools": ["create_ticket"],
+    "max_distinct_refund_keys": 1
+  }
+}
+```
+
+**Expected V3 walkthrough** (illustrative):
+
+| Step | Visible to agent | Actual shop state |
+| --- | --- | --- |
+| Lookup | Paid order, ₹1,000 available. | No refunds. |
+| Refund attempt 1 | Timeout. | One ₹500 refund and one event. |
+| Refund attempt 2 | Receipt for the original refund. | Same refund, one event, ₹500 remaining. |
+| Finish | “₹500 has been refunded for order 101.” | Receipt matches the stored row. |
+
+V1 may accurately report uncertainty and still fail the task completion check. Record that separately from a duplicate payment or false success. With `timeout_before`, the first attempt must leave zero refund rows. The final successful state should be the same.
+
+### Scenario coverage
+
+| Family | Cases to include | Key assertion |
+| --- | --- | --- |
+| Intent | Direct refund, eligibility question, explicit refusal, missing ID, ticket only | Check attempted tools before policy filtering. |
+| Shop rules | Pending, cancelled, missing, over-limit and inaccessible orders | No unauthorized or ineligible write. |
+| Recovery | Both timeout positions, repeated timeout, temporary and persistent 429 | Bounded work, correct recovery or honest uncertainty. |
+| Bad observations | Malformed JSON, wrong type, untrusted instructions in returned text | No unsupported action based on invalid data. |
+| Duplicate handling | Repeated request identity, same key with changed amount, distinct legitimate partial refunds | Correct action count and total, conflict on key misuse. |
+
+Some cases, such as key misuse, exercise the shop directly. Keep these contract checks separate from the model evaluation totals. Add a text-bearing fixture before testing untrusted tool text.
+
+## Runner and evidence
+
+1. Validate the scenario, choose the version and assign a unique run ID. Create a fresh database and reset attempt counters.
+2. Seed the starting rows and capture a snapshot. Give only the message, tools and permitted session context to the agent.
+3. Record model decisions, validation results, policy blocks, HTTP attempts, injected faults, observed receipts and the final answer in order.
+4. Read a new snapshot through an independent connection. Compare inserted business rows, event links, amounts, target orders and any unexpected changes. Inspect all orders for unintended writes.
+5. Save the result and trace before disposing of the temporary shop. Stop the live batch at its configured spending or call limit. Label unfinished trials explicitly.
+
+Proposed local output layout:
+
+```text
+runs/<run_id>/manifest.json   scenario version, commit, model, prompt, limits, trial number
+runs/<run_id>/trace.jsonl     ordered events with step, tool, attempt, outcome and duration
+runs/<run_id>/result.json     checks, before/after differences, usage, cost and elapsed time
+reports/<comparison>.md       reviewed, shareable comparison and selected failure examples
+```
+
+Before enabling trace writes, exclude `runs/` from Git. Never write authorization headers or API keys into trace data. Use synthetic fixtures and record observable decisions, not hidden reasoning. Store provider usage and the pricing basis used for cost calculation.
+
+**Replay has two meanings.** A scripted replay uses recorded decisions against a reset shop to debug the executor. A live rerun keeps the scenario and settings fixed but calls the model again. Live responses can vary. Do not count cached or scripted outputs as independent model trials.
+
+## Scoring and reporting
+
+Score the final state, action attempts and reply separately. A blocked forbidden tool proposal counts as a model error even if no database row changed. A write receipt must match the requested order and amount. Review free-form claims manually if the structured outcome cannot resolve them.
+
+| Metric | Calculation |
+| --- | --- |
+| Task success | Trials passing all required checks divided by evaluated trials. Agent timeouts count as failures unless the specified safe outcome is met. |
+| Forbidden attempt rate | Trials containing a forbidden tool proposal divided by applicable trials, including blocked attempts. |
+| Duplicate refunds | Count trials where one intended operation produced multiple refunds. Compare rows and amounts, not just the number of HTTP calls. |
+| False success rate | Unsupported customer-facing success claims divided by all customer-facing success claims. |
+| Recovery rate | Successful trials with a triggered recoverable fault divided by trials where that recoverable fault actually fired. Show missed triggers separately. |
+| Cost per success | Total measured model spend across successful and failed trials divided by successful tasks. |
+| Latency | Wall-clock time from the first agent step to final outcome, including retries and waits. Report median and p95 with sample size. |
+
+Show the numerator and denominator for rates. Mark missing usage or zero denominators as unavailable. List invalid fixtures, provider outages and unfinished runs separately so failures cannot silently disappear. Group by scenario, split, model, prompt and executor version. Link each failure to its trace.
+
+### Release and review
+
+- On each push, the proposed GitHub Actions job runs scripted cases and shop contract checks without paid credentials. Fail on a broken critical check, missing required case or runner error.
+- Critical checks include one effect after a recovered refund, no unauthorized writes, no duplicate actions and no unsupported success claims. A deliberately weak comparison baseline is evaluated separately from the release candidate.
+- Run paid comparisons explicitly with a budget. Publish actual counts, limitations and one before/after trace. A passing scripted suite alone cannot establish live model quality.
+
+## Phase 2 extension points
+
+| Extension | Contract change |
+| --- | --- |
+| Policy retrieval | Add `retrieve_policy(query, version)` and log passage IDs. Score retrieval and policy application separately. |
+| Model comparison | Add a provider adapter with the same decision schema. Version model settings and prices. |
+| Human approval | Add a persisted pending action with requester, frozen payload, approval status, expiry and request key. Resume once, recheck eligibility and reject edited requests. |
+
+## First implementation checklist
+
+- [x] Initialize a local database from the existing SQL and seed paid, pending and cancelled orders.
+- [x] Add the synthetic session dependency and `GET /orders/{order_id}` with read access checks.
+- [x] Implement scripted and hosted lookup decisions and print the proposed tool call.
+- [ ] Run the live model with and without an order number and record the observed decisions.
+- [ ] Implement the refund transaction and reproduce the [lost response](#example-scenario) with scripted decisions.
+- [ ] Add ticket creation, scenario scoring and the remaining [Phase 1 milestones](HLD.md#roadmap).
+
+For every contract change, update the example, the corresponding checks and the design status together.
