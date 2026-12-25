@@ -1,11 +1,19 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .db import LOCAL_DB
-from .services import OrderDetails, get_order
+from .services import (
+    OrderDetails,
+    RefundReceipt,
+    RefundRejected,
+    RefundRequest,
+    get_order,
+    issue_refund,
+)
 
 
 @dataclass(frozen=True)
@@ -25,19 +33,26 @@ def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None) -> F
             headers=exc.headers,
         )
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"error": {"code": "invalid_request"}})
+
     @app.get("/health")
     def health() -> dict[str, str]:
         """Report whether the API is responding."""
         return {"status": "ok"}
 
-    def require_order_read(order_id: str) -> None:
+    def require_access(order_id: str, capability: str) -> None:
         # Check scope before lookup so inaccessible IDs reveal no order data.
         if (
             session is None
-            or "orders:read" not in session.capabilities
+            or capability not in session.capabilities
             or order_id not in session.allowed_order_ids
         ):
             raise HTTPException(status_code=403, detail="order_access_denied")
+
+    def require_order_read(order_id: str) -> None:
+        require_access(order_id, "orders:read")
 
     @app.get(
         "/orders/{order_id}",
@@ -54,12 +69,34 @@ def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None) -> F
             raise HTTPException(status_code=404, detail="order_not_found")
         return order
 
+    @app.post("/refunds", status_code=201, responses={200: {"model": RefundReceipt}})
+    def refund(
+        payload: RefundRequest,
+        request: Request,
+        response: Response,
+        idempotency_key: str = Header(pattern=r"\S"),
+    ) -> RefundReceipt:
+        """Create a refund or return the receipt for a matching retry."""
+        require_access(payload.order_id, "refunds:write")
+        # A proxy may combine repeated header values into a comma-separated list.
+        if len(request.headers.getlist("idempotency-key")) != 1 or "," in idempotency_key:
+            raise HTTPException(status_code=422, detail="invalid_request")
+        try:
+            receipt, created = issue_refund(db_path, payload, idempotency_key.strip())
+        except RefundRejected as exc:
+            code = str(exc)
+            status = 404 if code == "order_not_found" else 409
+            raise HTTPException(status_code=status, detail=code) from exc
+        if not created:
+            response.status_code = 200
+        return receipt
+
     return app
 
 # The local demo includes an unseeded ID (999) for the missing-order case.
 app = create_app(
     session=Session(
         allowed_order_ids=frozenset({"101", "102", "103", "999"}),
-        capabilities=frozenset({"orders:read"}),
+        capabilities=frozenset({"orders:read", "refunds:write"}),
     )
 )

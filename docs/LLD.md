@@ -11,8 +11,8 @@ This is an implementation guide. The [health and order routes](../mock_api/main.
 | --- | --- |
 | `mock_api/main.py` | Uvicorn serves the local `app`. Each scenario can call `create_app(db_path=..., session=...)` with its own shop and synthetic session. |
 | `mock_api/schema.sql`, `mock_api/db.py` | Create tables, open connections, load fixtures and take read-only snapshots. |
-| `mock_api/services.py` | Read orders and compute remaining balances. Add refund and ticket transactions later. |
-| [agent/lookup.py](../agent/lookup.py) | First read-only CLI. Scripted and hosted decisions share one validator and executor. The agent modules below are planned as the workflow grows. |
+| `mock_api/services.py` | Read orders, calculate balances and commit refunds with their events. Ticket creation is planned. |
+| [agent/lookup.py](../agent/lookup.py) | First read-only CLI. Scripted, local and hosted decisions share one validator and executor. The agent modules below are planned as the workflow grows. |
 | `agent/models.py`, `agent/graph.py` | Define validated decisions, session state and LangGraph transitions. |
 | `agent/providers/` | Expose `decide(context) -> Decision` through scripted and hosted adapters. Capture usage separately. |
 | `agent/tools.py` | Map allowed tool names to HTTPX calls, validate results and handle retries. |
@@ -25,7 +25,7 @@ Start with a vertical slice through order lookup. Create modules as their respon
 
 ## Shop API
 
-All example paths are relative to `http://127.0.0.1:8000`. Both GET routes are implemented. The POST routes and model integration are planned. Use Pydantic models with strict types and reject unknown input fields. Validate tool responses before using them.
+All example paths are relative to `http://127.0.0.1:8000`. Both GET routes and `POST /refunds` are implemented. Refunds require `refunds:write` and access to the order. The local demo session includes that capability. The model can currently request only lookups.
 
 | Route | Tool and inputs | Successful result |
 | --- | --- | --- |
@@ -49,6 +49,8 @@ Example lookup for `GET /orders/101` before any refund:
   "remaining_minor": 50000
 }
 ```
+
+Supply exactly one nonblank `Idempotency-Key` header. Repeated headers and comma-separated values return 422 before any write.
 
 Example refund exchange:
 
@@ -141,6 +143,8 @@ Roll back on any exception before commit. Use bound SQL parameters. Acquire the 
 For ticket creation, validate access and order existence, then insert the ticket and its event in one transaction. The current ticket table has no idempotency key. Do not automatically retry a ticket write after a timeout. Add a unique key and replay semantics before supporting such retries.
 
 ## Agent decisions
+
+In `--local` mode, Python sends the request and the three function schemas to Ollama's `/api/chat` endpoint. Require one completed tool call in `message.tool_calls`. Convert its argument object to JSON for the shared executor. Reject plain text, missing calls or multiple calls before accessing the shop.
 
 The initial CLI prints one function call proposal per request. It accepts `get_order` with a numeric string ID, or `clarify` and `unsupported` with empty arguments. Only a lookup calls the shop. The executor requires exactly one numeric sequence in the message matching the proposed ID. This conservative rule can ask for clarification when a message includes both a date and an order ID. It does not prove user intent.
 
@@ -304,9 +308,19 @@ Show the numerator and denominator for rates. Mark missing usage or zero denomin
 
 - [x] Initialize a local database from the existing SQL and seed paid, pending and cancelled orders.
 - [x] Add the synthetic session dependency and `GET /orders/{order_id}` with read access checks.
-- [x] Implement scripted and hosted lookup decisions and print the proposed tool call.
-- [ ] Run the live model with and without an order number and record the observed decisions.
-- [ ] Implement the refund transaction and reproduce the [lost response](#example-scenario) with scripted decisions.
+- [x] Implement scripted, local and hosted lookup decisions and print the proposed tool call.
+- [x] Run local Qwen3 4B with and without an order number and record the observed decisions.
+- [x] Implement the refund transaction and matching receipt replay.
+- [ ] Verify the transaction and reproduce the [lost response](#example-scenario) with scripted decisions.
 - [ ] Add ticket creation, scenario scoring and the remaining [Phase 1 milestones](HLD.md#roadmap).
 
 For every contract change, update the example, the corresponding checks and the design status together.
+
+### Local observations · 25 December 2026
+
+The first run failed after tool selection because Python used dictionary access on a validated Pydantic object. After switching to attribute access, these two prompts each ran once against Qwen3 4B through Ollama.
+
+| Prompt | Model decision | Executor result |
+| --- | --- | --- |
+| What is the status of order 101? | `get_order({"order_id":"101"})` | Paid, matching the SQLite row. |
+| Where is my order? | `clarify({})` | Asked for the order number without calling the shop. |

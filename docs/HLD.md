@@ -26,10 +26,10 @@ These are explicit product choices for the simulator. If a policy changes, versi
 
 | Area | Current state |
 | --- | --- |
-| [FastAPI shop](../mock_api/main.py) | `GET /health` and `GET /orders/{order_id}` are implemented. A synthetic session limits order access. Refund and ticket writes are planned. |
+| [FastAPI shop](../mock_api/main.py) | Health, order lookup and `POST /refunds` are implemented. A synthetic session limits access. Ticket creation and agent-initiated writes are planned. |
 | [SQLite schema](../mock_api/schema.sql) | [Local setup](../mock_api/db.py) creates four tables and seeds paid, pending and cancelled orders. [Order lookup](../mock_api/services.py) calculates balances from stored refunds. |
-| [Lookup agent](../agent/lookup.py) | Single-decision CLI with scripted examples and an OpenAI Responses API adapter via HTTPX. Live behaviour has not yet been measured. LangGraph and write tools are planned. |
-| Evaluation | No measurements yet. The scenarios, reports and CI workflow below are proposals. |
+| [Lookup agent](../agent/lookup.py) | Single-decision CLI with scripted, Ollama and OpenAI modes. [Two local Qwen3 examples](LLD.md#local-observations--25-december-2026) ran successfully after an adapter fix. Hosted evaluation, LangGraph and write tools are planned. |
+| Evaluation | No aggregate metrics yet. The scenarios, reports and CI workflow below are proposals. |
 
 ## Architecture
 
@@ -40,7 +40,7 @@ flowchart TB
     D[Developer] --> R[Scenario runner]
     S[Versioned scenarios] --> R
     R -->|Request and session| A[Support agent]
-    A <-->|Intent and tool proposals| M[Scripted or hosted model]
+    A <-->|Intent and tool proposals| M[Scripted, local or hosted model]
     A --> G[Policy checks and tool executor]
     G <-->|HTTP requests and results| F[Fault simulator]
     F <--> API[FastAPI shop]
@@ -141,7 +141,7 @@ Consider a dashboard and tracing when reports become hard to navigate. Consider 
 - **Why a simulated shop?** We control the exact moment of failure and can inspect both sides of a transaction. A real payment provider is outside scope.
 - **Why code-based checks?** The database can answer how much was refunded. Language quality and genuinely ambiguous replies may require human review.
 - **Why SQLite?** A fresh file makes cases cheap to isolate. It does not establish how a distributed payment service behaves under load.
-- **Why two model modes?** Scripted decisions make regressions reproducible. Only hosted runs provide evidence about actual model behaviour.
+- **Why three modes?** Scripted decisions make regressions reproducible. Local and hosted runs measure actual model behaviour. Report each model separately.
 - **What leaves the machine?** Use synthetic requests and necessary tool results only. Keep credentials, private logs and raw traces out of published reports.
 
 ## Keeping this design current

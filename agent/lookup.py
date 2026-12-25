@@ -1,7 +1,8 @@
-"""Run one read-only agent decision with a scripted or hosted model."""
+"""Run one read-only agent decision with scripted, local or hosted tools."""
 
 import argparse
 import asyncio
+import json
 import os
 import re
 from typing import Literal
@@ -26,6 +27,32 @@ class Decision(BaseModel):
     name: Literal["get_order", "clarify", "unsupported"]
     arguments: str
 
+
+class OllamaFunction(BaseModel):
+    name: str
+    arguments: dict
+
+
+class OllamaCall(BaseModel):
+    function: OllamaFunction
+
+
+class OllamaMessage(BaseModel):
+    tool_calls: list[OllamaCall] = Field(min_length=1, max_length=1)
+
+
+class OllamaResponse(BaseModel):
+    done: Literal[True]
+    message: OllamaMessage
+
+
+INSTRUCTIONS = (
+    "Call exactly one function. You can only check order details. "
+    "Choose get_order for a lookup with one explicit numeric order ID. "
+    "Copy the ID exactly as a string. Choose clarify with no arguments "
+    "when the ID is missing or ambiguous. Choose unsupported with no "
+    "arguments for other requests, including refunds."
+)
 
 TOOLS = [
     {
@@ -62,12 +89,7 @@ async def decide(message: str) -> Decision:
             json={
                 "model": os.getenv("OPENAI_MODEL", "gpt-5-mini"),
                 "store": False,
-                "instructions": (
-                    "You can only check order details. Choose get_order for a lookup "
-                    "with one explicit numeric order ID. Copy the ID exactly. "
-                    "Choose clarify when the ID is missing or ambiguous. "
-                    "Choose unsupported for other requests, including refunds."
-                ),
+                "instructions": INSTRUCTIONS,
                 "input": message,
                 "tools": TOOLS,
                 "tool_choice": "required",
@@ -81,6 +103,45 @@ async def decide(message: str) -> Decision:
     if result.get("status") != "completed" or len(calls) != 1:
         raise ValueError("Expected one completed tool decision. No lookup performed.")
     return Decision.model_validate(calls[0])
+
+
+async def decide_local(message: str) -> Decision:
+    # Ollama nests each function definition and returns arguments as an object.
+    tools = [
+        {
+            "type": "function",
+            "function": {key: tool[key] for key in ("name", "description", "parameters")},
+        }
+        for tool in TOOLS
+    ]
+    async with httpx.AsyncClient(timeout=120, trust_env=False) as client:
+        try:
+            response = await client.post(
+                "http://127.0.0.1:11434/api/chat",
+                json={
+                    "model": "qwen3:4b",
+                    "messages": [
+                        {"role": "system", "content": INSTRUCTIONS},
+                        {"role": "user", "content": message},
+                    ],
+                    "tools": tools,
+                    "stream": False,
+                    "think": False,
+                    "options": {"temperature": 0, "num_ctx": 2048},
+                },
+            )
+        except httpx.ConnectError as exc:
+            raise ValueError("Start Ollama and try again.") from exc
+        if response.status_code == 404:
+            raise ValueError("Check that Ollama has qwen3:4b with 'ollama list'.")
+        response.raise_for_status()
+        try:
+            result = OllamaResponse.model_validate_json(response.content)
+        except ValueError as exc:
+            raise ValueError("Expected one valid Ollama tool call. No lookup performed.") from exc
+
+    function = result.message.tool_calls[0].function
+    return Decision(name=function.name, arguments=json.dumps(function.arguments))
 
 
 async def execute(message: str, decision: Decision) -> str:
@@ -115,13 +176,22 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--demo", action="store_true", help="Run two scripted examples")
+    mode.add_argument("--local", metavar="MESSAGE", help="Use Qwen3 4B through local Ollama")
     mode.add_argument("--live", metavar="MESSAGE", help="Send a synthetic request to OpenAI")
     args = parser.parse_args()
     try:
-        for message in EXAMPLES if args.demo else [args.live]:
-            decision = EXAMPLES[message] if args.demo else await decide(message)
+        if args.demo:
+            requests = EXAMPLES
+            label = "Scripted"
+        elif args.local is not None:
+            requests = {args.local: await decide_local(args.local)}
+            label = "Ollama"
+        else:
+            requests = {args.live: await decide(args.live)}
+            label = "OpenAI"
+        for message, decision in requests.items():
             print("User:", message)
-            print("Scripted decision:" if args.demo else "Model decision:", decision.model_dump_json())
+            print(f"{label} decision:", decision.name, decision.arguments)
             print("Agent:", await execute(message, decision))
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         parser.exit(1, f"Lookup failed: {exc}\n")

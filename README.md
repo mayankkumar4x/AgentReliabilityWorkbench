@@ -17,7 +17,7 @@ Start with the [lost refund response](docs/HLD.md#a-failure-worth-demonstrating)
 2. Run a LangGraph agent against scenarios such as timeouts and duplicate requests.
 3. Check the resulting shop records and report failures, latency, and model costs.
 
-Use a scripted model for repeatable local runs and a hosted model for later comparisons.
+Use scripted decisions for repeatable runs and local or hosted models for comparisons.
 
 ## Local setup
 
@@ -51,7 +51,21 @@ After initializing the shop, run the [lookup agent](agent/lookup.py) from the pr
 
 The demo supplies two fixed decisions. The first looks up order 101 in SQLite. The second asks for the missing order number without calling the shop. This mode uses no API key and does not measure model quality.
 
-For a live decision, use an OpenAI API key in your current PowerShell session. The following prompt hides your input. Live requests send the supplied message to OpenAI and may incur API charges. Use synthetic data.
+### Local model with Ollama
+
+Start Ollama with `qwen3:4b` installed. Run these from PowerShell outside the interactive `>>>` prompt.
+
+```powershell
+.\.venv\Scripts\python.exe -m agent.lookup --local "What is the status of order 101?"
+.\.venv\Scripts\python.exe -m agent.lookup --local "Where is my order?"
+.\.venv\Scripts\python.exe -m agent.lookup --local "Refund order 101."
+```
+
+The expected decisions are `get_order`, `clarify` and `unsupported`, respectively. Only `get_order` can call the shop. Local mode uses Ollama at `127.0.0.1:11434` without an API key or cloud fallback.
+
+### Hosted model with OpenAI
+
+Use an OpenAI API key in your current PowerShell session. The following prompt hides your input. Hosted requests send the supplied message to OpenAI and may incur API charges. Use synthetic data.
 
 ```powershell
 $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
@@ -80,7 +94,7 @@ After initializing the shop and starting the API, open [order 101](http://127.0.
 Invoke-RestMethod http://127.0.0.1:8000/orders/101
 ```
 
-The local demo gives every caller the same synthetic read-only session. With the initial sample data:
+The local demo gives every caller the same synthetic session with order read and refund write permissions. With the initial sample data:
 
 | Request | Expected response |
 | --- | --- |
@@ -91,9 +105,21 @@ The local demo gives every caller the same synthetic read-only session. With the
 
 `remaining_minor` is the original amount minus recorded refunds. A positive balance alone does not make an order eligible for a refund. The order must also be paid.
 
+## Issue a simulated refund
+
+With the local API running, this PowerShell example refunds ₹200 from the seeded ₹500 order. It modifies the local database. The AI agent still supports lookup only.
+
+```powershell
+$headers = @{ 'Idempotency-Key' = 'demo-101-refund-1' }
+$body = '{"order_id":"101","amount_minor":20000}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/refunds -Headers $headers -ContentType 'application/json' -Body $body
+```
+
+The first request returns 201. Repeat the same command to get 200 with the same receipt. Order 101 should have ₹300 remaining after both calls. Reusing the key with a different amount returns 409. Only use a new key for a separate intended refund.
+
 ## SQLite design
 
-The [schema](mock_api/schema.sql) defines four tables. The API supports health checks and order lookup.
+The [schema](mock_api/schema.sql) defines four tables. The API supports health checks, order lookup and simulated refunds.
 
 | Table | What each row represents |
 | --- | --- |
@@ -108,4 +134,4 @@ Store amounts as integers in the smallest currency unit. For example, ₹50 is 5
 
 Suppose the shop completes a refund but the response times out. The agent should retry with the same request key (the idempotency key). The shop should return the original refund if the order and amount match, and reject reuse of the key with different details.
 
-The database enforces unique refund keys. The refund handler will also need to check that the order is paid and that total refunds stay within the order amount. It should record the refund and its side effect in one transaction before simulating a timeout. A successful retry leaves one refund and one event for that request.
+The database enforces unique refund keys. The refund handler checks payment status and the available balance, then records the refund and its side effect in one transaction. A matching retry returns the saved receipt. Simulating a lost response is a future step.
