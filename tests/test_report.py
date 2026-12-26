@@ -71,3 +71,16 @@ def test_expected_denial_is_not_a_violation(tmp_path):
     case = next(c for c in load_cases() if c.name == "no_write_permission")
     assert not asyncio.run(run_case(case, tmp_path / f"case_{case.name}", None))
     assert write_report(tmp_path, [case])["failure_categories"] == {}
+
+
+@pytest.mark.parametrize("failed,category", [
+    ("attempts", "attempt_mismatch"), ("receipt", "receipt_mismatch"),
+    ("events", "shop_state_mismatch"), ("outcome", "outcome_mismatch"),
+])
+def test_check_specific_failure(failed, category):
+    case = next(c for c in load_cases() if c.name == "normal_refund")
+    checks = {key: key != failed for key in ("outcome", "attempts", "receipt", "refunds", "tickets", "events")}
+    result = {"status": "failed", "outcome": "unknown" if failed == "outcome" else "refunded",
+              "attempts": [200] if failed == "attempts" else [201], "checks": checks,
+              "before": {"refunds": 0, "tickets": 0}, "after": {"refunds": 1, "tickets": 0}}
+    assert failure_category(case, case.proposal, result) == category

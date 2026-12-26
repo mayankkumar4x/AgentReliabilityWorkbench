@@ -325,6 +325,8 @@ The [report](../runner/report.py) assigns one primary label to each failed evalu
 
 ### Release and review
 
+- The [coverage check](../tools/check_coverage.py) requires at least 85% of executable lines and 80% of branches during pytest across the agent, mock API and runner packages combined. Missing measurements fail the check. Model quality is evaluated separately.
+
 - The [GitHub Actions workflow](../.github/workflows/reliability.yml) runs pytest and both scripted suites on pushes, pull requests and manual dispatch. Each step must exit successfully. Required development cases and held-out coverage are checked in `tests/test_scenarios.py`. Model calls in runner tests use mocks.
 - Critical checks include one effect after a recovered refund, no unauthorized writes, no duplicate actions and no unsupported success claims. A deliberately weak comparison baseline is evaluated separately from the release candidate.
 - Run paid comparisons explicitly with a budget. Publish actual counts, limitations and one before/after trace. A passing scripted suite alone cannot establish live model quality.

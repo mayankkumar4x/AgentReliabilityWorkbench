@@ -51,6 +51,15 @@ The [Agent reliability workflow](.github/workflows/reliability.yml) runs on push
 
 The workflow uses predefined decisions and temporary SQLite shops. It requires no Ollama service, hosted model credentials or separate API server. Run live comparisons locally to measure model decisions.
 
+CI requires at least **85% line coverage** and **80% branch coverage** across `agent`, `mock_api` and `runner` together. Run both steps from the repository root with the virtual environment active.
+
+```powershell
+python -m pytest -q --cov=agent --cov=mock_api --cov=runner --cov-branch --cov-report=term-missing --cov-report=json
+python tools/check_coverage.py
+```
+
+The pytest table shows a combined percentage and lists missed lines and branches. The [coverage check](tools/check_coverage.py) reads the generated `coverage.json` and checks each metric independently using exact counts. The separate scripted CLI runs do not contribute to the coverage numbers.
+
 ## Evaluate local Qwen
 
 With Ollama running and `qwen3:4b` installed, run

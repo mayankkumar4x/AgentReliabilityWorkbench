@@ -52,6 +52,19 @@ def test_custom_refund_and_duplicate_name(tmp_path):
         load_cases(tmp_path)
 
 
+@pytest.mark.parametrize("options,reason", [
+    ({"proposal": "issue_refund"}, "require amount_inr"),
+    ({"proposal": "clarify", "faults": ["timeout_after"]}, "Only refunds"),
+    ({"proposal": "unsupported", "replay": True}, "Only tickets"),
+])
+def test_incompatible_options(tmp_path, options, reason):
+    data = {"name": "invalid", "message": "Refund my order.",
+            "expected": {"outcome": "clarify", "attempts": []}, **options}
+    (tmp_path / "case.json").write_text(json.dumps(data))
+    with pytest.raises(ValueError, match=reason):
+        load_cases(tmp_path)
+
+
 def test_empty_and_invalid_suite(tmp_path):
     with pytest.raises(ValueError, match="No JSON scenarios"):
         load_cases(tmp_path)

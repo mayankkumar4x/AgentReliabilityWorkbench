@@ -27,8 +27,11 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
 
-      - name: Run automated tests
-        run: python -m pytest -q
+      - name: Run tests and measure application coverage
+        run: python -m pytest -q --cov=agent --cov=mock_api --cov=runner --cov-branch --cov-report=term-missing --cov-report=json
+
+      - name: Check line and branch coverage separately
+        run: python tools/check_coverage.py
 
       - name: Run scripted development cases
         run: python -m runner.run --split development
