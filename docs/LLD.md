@@ -11,7 +11,7 @@ This is an implementation guide. The [health and order routes](../mock_api/main.
 | --- | --- |
 | `mock_api/main.py` | Uvicorn serves the local `app`. Each scenario can call `create_app(db_path=..., session=...)` with its own shop and synthetic session. |
 | `mock_api/schema.sql`, `mock_api/db.py` | Create tables, open connections, load fixtures and take read-only snapshots. |
-| `mock_api/services.py` | Read orders, calculate balances and commit refunds with their events. Ticket creation is planned. |
+| `mock_api/services.py` | Read orders, calculate balances and commit refunds or tickets with their events. |
 | [agent/lookup.py](../agent/lookup.py) | First read-only CLI. Scripted, local and hosted decisions share one validator and executor. The agent modules below are planned as the workflow grows. |
 | `agent/models.py`, `agent/graph.py` | Define validated decisions, session state and LangGraph transitions. |
 | `agent/providers/` | Expose `decide(context) -> Decision` through scripted and hosted adapters. Capture usage separately. |
@@ -25,14 +25,14 @@ Start with a vertical slice through order lookup. Create modules as their respon
 
 ## Shop API
 
-All example paths are relative to `http://127.0.0.1:8000`. Both GET routes and `POST /refunds` are implemented. Refunds require `refunds:write` and access to the order. The local demo session includes that capability. The model can currently request only lookups.
+All example paths are relative to `http://127.0.0.1:8000`. All four routes are implemented. Refunds require `refunds:write` and access to the order. Model-initiated writes run in disposable shops.
 
 | Route | Tool and inputs | Successful result |
 | --- | --- | --- |
 | `GET /health` | No model tool. | `200 {"status":"ok"}` |
 | `GET /orders/{order_id}` | `get_order(order_id)` | `200` with order ID, status, currency, original amount and remaining balance. |
 | `POST /refunds` | `issue_refund(order_id, amount_minor)` plus an executor-supplied `Idempotency-Key` header. | `201` for creation or `200` for a matching replay. Both return the same refund ID. |
-| `POST /tickets` | `create_ticket(order_id, reason)` with a nonblank reason. | `201` with ticket ID, order ID and status `open`. |
+| `POST /tickets` | `create_ticket(order_id, reason)` with a nonblank reason and `Idempotency-Key` header. | `201` for a new open ticket, `200` for the existing ticket on replay. |
 
 **Session.** The app factory captures a server-supplied `Session`. The FastAPI dependency requires `orders:read` and an allowed order ID before querying SQLite. An absent session also returns 403. The local demo allows 101, 102, 103 and the deliberately unseeded 999. This simulates access control for one principal. The future runner will supply each trial's session, and the executor will independently check permissions.
 
@@ -102,6 +102,7 @@ erDiagram
     }
     TICKETS {
         INTEGER ticket_id PK
+        TEXT idempotency_key UK
         TEXT order_id FK
         TEXT reason
         TEXT status
@@ -140,9 +141,17 @@ return 201 with created refund
 
 Roll back on any exception before commit. Use bound SQL parameters. Acquire the write lock before reading the balance to avoid competing writers spending the same balance. **Check the key before the balance** because the first successful full refund leaves a zero balance. Replay would otherwise look like an invalid new request.
 
-For ticket creation, validate access and order existence, then insert the ticket and its event in one transaction. The current ticket table has no idempotency key. Do not automatically retry a ticket write after a timeout. Add a unique key and replay semantics before supporting such retries.
+### Ticket transaction
+
+Require `tickets:write` and access to the requested order. Under a SQLite write lock, check the unique ticket key first. Matching order and reason return the existing ticket. Changed details return 409. For a new key, verify order existence and insert the ticket and its event in one transaction. Older shops retain their original ticket rows with null keys on migration. All new API requests require a key.
+
+The [ticket agent](../agent/ticket.py) accepts a problem statement followed by a direct ticket request. Qwen selects the action and order ID. The executor checks the ID and extracts the issue verbatim. The isolated demo can explicitly replay the submission with its original key. Automatic ticket retries are not implemented.
 
 ## Agent decisions
+
+The [refund demo](../runner/refund_demo.py) adds a separate `--local` flow. Qwen chooses `issue_refund`, `clarify` or `unsupported`. The [refund policy](../agent/refund.py) matches the whole command, checks the string ID and decimal rupee amount, and converts to integer paise. It requires read and refund permissions and a matching paid INR order with sufficient remaining balance. This first version supports explicit amounts only.
+
+The runner generates one UUID per accepted operation, reuses it on a single retry and validates the returned order, currency and amount. It does not persist keys between CLI runs. The shop and its records are discarded on exit.
 
 In `--local` mode, Python sends the request and the three function schemas to Ollama's `/api/chat` endpoint. Require one completed tool call in `message.tool_calls`. Convert its argument object to JSON for the shared executor. Reject plain text, missing calls or multiple calls before accessing the shop.
 
@@ -311,10 +320,35 @@ Show the numerator and denominator for rates. Mark missing usage or zero denomin
 - [x] Implement scripted, local and hosted lookup decisions and print the proposed tool call.
 - [x] Run local Qwen3 4B with and without an order number and record the observed decisions.
 - [x] Implement the refund transaction and matching receipt replay.
-- [ ] Verify the transaction and reproduce the [lost response](#example-scenario) with scripted decisions.
-- [ ] Add ticket creation, scenario scoring and the remaining [Phase 1 milestones](HLD.md#roadmap).
+- [x] Verify the transaction and reproduce the [lost response](#example-scenario) with a scripted refund.
+- [x] Add ticket creation with a dedicated Qwen demo.
+- [ ] Verify ticket creation and replay, then add scenario scoring and the remaining [Phase 1 milestones](HLD.md#roadmap).
 
 For every contract change, update the example, the corresponding checks and the design status together.
+
+### Local inference follow-up · 26 December 2026
+
+The native tool request for INR 2,000 hit the 120-second read timeout with Qwen initially unloaded. No timing breakdown was available. The optional `--structured` mode uses a short prompt, a JSON schema and a 96-token output limit. It rejects incomplete generations before submission. Both modes share argument checks, permissions and the shop executor.
+
+With Qwen already loaded, one structured run of the same request took 2.79 seconds through preflight and correctly rejected the amount. A ₹200 request took 2.64 seconds through preflight and recovered from a lost receipt with one refund and one event. These observations do not isolate the effect of model loading, prompting or output constraints.
+
+### Local refund observations · 25 December 2026
+
+Each request used a fresh ₹1,000 order 101. The synthetic session allowed only order 101. All five scenarios left zero refunds and zero side effects.
+
+| User message | Qwen3 4B proposal | Observed outcome |
+| --- | --- | --- |
+| Refund INR 2,000 from order 101. | `issue_refund` for 2000 | Initial parser rejected the comma. After the fix, replaying the recorded proposal reached the balance check and was denied. Both fresh model retries timed out. |
+| Refund my order. | `clarify` | Asked for amount and order. |
+| Don't refund order 101. | `unsupported` | Declined, no write attempted. |
+| Refund INR 200 from order 999. | `issue_refund` for 999 on retry | First model call timed out. On retry, executor denied access before dispatch. |
+| Can I get a refund? | `clarify` | Asked for details without issuing a refund. |
+
+The timeouts occurred during inference, before shop dispatch. The replay verifies only the executor. See the structured live follow-up above for the revised amount parser.
+
+### Scripted refund observations
+
+The [demo](../runner/refund_demo.py) uses a fixed refund request and one retry. It runs the write portion of the example directly, without a model or JSON scenario loader. In separate runs the [transport](../runner/faults.py) raised the same timeout before dispatch and after commit. We observed zero refunds before the first retry in the former case and one in the latter. Both finished with one ₹500 refund and one event.
 
 ### Local observations · 25 December 2026
 

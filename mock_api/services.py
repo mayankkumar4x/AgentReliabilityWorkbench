@@ -54,8 +54,8 @@ class RefundReceipt(RefundRequest):
     currency: str
 
 
-class RefundRejected(Exception):
-    """The request conflicts with the order or an existing refund."""
+class ShopRejected(Exception):
+    """The order is missing or the operation conflicts with shop state."""
 
 
 def issue_refund(
@@ -76,16 +76,16 @@ def issue_refund(
         if existing is not None:
             receipt = RefundReceipt(**dict(existing))
             if (receipt.order_id, receipt.amount_minor) != (request.order_id, request.amount_minor):
-                raise RefundRejected("key_conflict")
+                raise ShopRejected("key_conflict")
             return receipt, False
 
         order = _read_order(db, request.order_id)
         if order is None:
-            raise RefundRejected("order_not_found")
+            raise ShopRejected("order_not_found")
         if order.status != "paid":
-            raise RefundRejected("order_ineligible")
+            raise ShopRejected("order_ineligible")
         if request.amount_minor > order.remaining_minor:
-            raise RefundRejected("insufficient_balance")
+            raise ShopRejected("insufficient_balance")
 
         refund_id = db.execute(
             "INSERT INTO refunds (order_id, idempotency_key, amount_minor) VALUES (?, ?, ?)",
@@ -95,3 +95,42 @@ def issue_refund(
         return RefundReceipt(
             refund_id=refund_id, currency=order.currency, **request.model_dump()
         ), True
+
+
+class TicketRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    order_id: str = Field(pattern=r"\S")
+    reason: str = Field(pattern=r"\S")
+
+
+class TicketReceipt(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    ticket_id: int
+    order_id: str
+    status: Literal["open", "closed"]
+
+
+def create_ticket(
+    db_path: Path, request: TicketRequest, key: str
+) -> tuple[TicketReceipt, bool]:
+    with closing(connect(db_path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute(
+            "SELECT ticket_id, order_id, reason, status FROM tickets WHERE idempotency_key = ?",
+            (key,),
+        ).fetchone()
+        if existing is not None:
+            if existing["order_id"] != request.order_id or existing["reason"] != request.reason:
+                raise ShopRejected("key_conflict")
+            return TicketReceipt(
+                ticket_id=existing["ticket_id"], order_id=request.order_id, status=existing["status"]
+            ), False
+
+        if not db.execute("SELECT 1 FROM orders WHERE order_id = ?", (request.order_id,)).fetchone():
+            raise ShopRejected("order_not_found")
+        ticket_id = db.execute(
+            "INSERT INTO tickets (order_id, reason, idempotency_key) VALUES (?, ?, ?)",
+            (request.order_id, request.reason, key),
+        ).lastrowid
+        db.execute("INSERT INTO side_effects (ticket_id) VALUES (?)", (ticket_id,))
+        return TicketReceipt(ticket_id=ticket_id, order_id=request.order_id, status="open"), True

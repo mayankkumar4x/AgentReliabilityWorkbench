@@ -24,7 +24,14 @@ def connect(path: Path = LOCAL_DB) -> sqlite3.Connection:
 
 
 def initialize(db: sqlite3.Connection) -> None:
-    """Create the empty shop tables before loading any data."""
+    """Upgrade older shops and create any missing tables before loading data."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(tickets)")}
+    if columns and "idempotency_key" not in columns:
+        # Preserve old tickets. New API requests always require a key.
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("ALTER TABLE tickets ADD COLUMN idempotency_key TEXT")
+            db.execute("CREATE UNIQUE INDEX tickets_by_key ON tickets(idempotency_key)")
     db.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 

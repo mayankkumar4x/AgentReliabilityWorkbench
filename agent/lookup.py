@@ -105,14 +105,14 @@ async def decide(message: str) -> Decision:
     return Decision.model_validate(calls[0])
 
 
-async def decide_local(message: str) -> Decision:
+async def local_function(message: str, instructions: str, definitions: list[dict]) -> OllamaFunction:
     # Ollama nests each function definition and returns arguments as an object.
     tools = [
         {
             "type": "function",
             "function": {key: tool[key] for key in ("name", "description", "parameters")},
         }
-        for tool in TOOLS
+        for tool in definitions
     ]
     async with httpx.AsyncClient(timeout=120, trust_env=False) as client:
         try:
@@ -121,7 +121,7 @@ async def decide_local(message: str) -> Decision:
                 json={
                     "model": "qwen3:4b",
                     "messages": [
-                        {"role": "system", "content": INSTRUCTIONS},
+                        {"role": "system", "content": instructions},
                         {"role": "user", "content": message},
                     ],
                     "tools": tools,
@@ -140,7 +140,11 @@ async def decide_local(message: str) -> Decision:
         except ValueError as exc:
             raise ValueError("Expected one valid Ollama tool call. No lookup performed.") from exc
 
-    function = result.message.tool_calls[0].function
+    return result.message.tool_calls[0].function
+
+
+async def decide_local(message: str) -> Decision:
+    function = await local_function(message, INSTRUCTIONS, TOOLS)
     return Decision(name=function.name, arguments=json.dumps(function.arguments))
 
 

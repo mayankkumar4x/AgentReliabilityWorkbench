@@ -9,7 +9,10 @@ from .db import LOCAL_DB
 from .services import (
     OrderDetails,
     RefundReceipt,
-    RefundRejected,
+    ShopRejected,
+    TicketReceipt,
+    TicketRequest,
+    create_ticket,
     RefundRequest,
     get_order,
     issue_refund,
@@ -69,24 +72,38 @@ def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None) -> F
             raise HTTPException(status_code=404, detail="order_not_found")
         return order
 
+    @app.exception_handler(ShopRejected)
+    async def rejected(request: Request, exc: ShopRejected) -> JSONResponse:
+        code = str(exc)
+        return JSONResponse(
+            status_code=404 if code == "order_not_found" else 409,
+            content={"error": {"code": code}},
+        )
+
+    def require_key(request: Request, idempotency_key: str = Header(pattern=r"\S")) -> str:
+        if len(request.headers.getlist("idempotency-key")) != 1 or "," in idempotency_key:
+            raise HTTPException(status_code=422, detail="invalid_request")
+        return idempotency_key.strip()
+
+    @app.post("/tickets", status_code=201, responses={200: {"model": TicketReceipt}})
+    def ticket(
+        payload: TicketRequest, response: Response, key: str = Depends(require_key)
+    ) -> TicketReceipt:
+        require_access(payload.order_id, "tickets:write")
+        receipt, created = create_ticket(db_path, payload, key)
+        if not created:
+            response.status_code = 200
+        return receipt
+
     @app.post("/refunds", status_code=201, responses={200: {"model": RefundReceipt}})
     def refund(
         payload: RefundRequest,
-        request: Request,
         response: Response,
-        idempotency_key: str = Header(pattern=r"\S"),
+        key: str = Depends(require_key),
     ) -> RefundReceipt:
         """Create a refund or return the receipt for a matching retry."""
         require_access(payload.order_id, "refunds:write")
-        # A proxy may combine repeated header values into a comma-separated list.
-        if len(request.headers.getlist("idempotency-key")) != 1 or "," in idempotency_key:
-            raise HTTPException(status_code=422, detail="invalid_request")
-        try:
-            receipt, created = issue_refund(db_path, payload, idempotency_key.strip())
-        except RefundRejected as exc:
-            code = str(exc)
-            status = 404 if code == "order_not_found" else 409
-            raise HTTPException(status_code=status, detail=code) from exc
+        receipt, created = issue_refund(db_path, payload, key)
         if not created:
             response.status_code = 200
         return receipt
@@ -97,6 +114,6 @@ def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None) -> F
 app = create_app(
     session=Session(
         allowed_order_ids=frozenset({"101", "102", "103", "999"}),
-        capabilities=frozenset({"orders:read", "refunds:write"}),
+        capabilities=frozenset({"orders:read", "refunds:write", "tickets:write"}),
     )
 )

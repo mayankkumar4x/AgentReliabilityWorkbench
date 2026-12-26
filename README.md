@@ -94,7 +94,7 @@ After initializing the shop and starting the API, open [order 101](http://127.0.
 Invoke-RestMethod http://127.0.0.1:8000/orders/101
 ```
 
-The local demo gives every caller the same synthetic session with order read and refund write permissions. With the initial sample data:
+The local API gives every caller the same synthetic session with order lookup, refund and ticket permissions. With the initial sample data:
 
 | Request | Expected response |
 | --- | --- |
@@ -105,9 +105,30 @@ The local demo gives every caller the same synthetic session with order read and
 
 `remaining_minor` is the original amount minus recorded refunds. A positive balance alone does not make an order eligible for a refund. The order must also be paid.
 
+## Ask Qwen to refund a simulated order
+
+With Ollama running and `qwen3:4b` installed, use PowerShell from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.refund_demo --local "Please refund INR 200 from my order 101."
+.\.venv\Scripts\python.exe -m runner.refund_demo --local "Refund INR 200 from order 101" --fault timeout_after
+```
+
+Each invocation creates a fresh ₹1,000 paid order 101 in a temporary database. Qwen proposes a tool. Python allows a write only for an explicit command matching the order and amount, then checks access, payment status and balance. Use the wording above with INR, Rs or ₹ and up to two decimal places. Questions, negations and unsupported phrasing cannot authorize a write.
+
+The second example drops the first successful response. The retry reuses the same payload and key without another model call. Expect one ₹200 refund and one event if Qwen proposes the correct tool. Separate invocations are independent scenarios.
+
+### Compare a bounded JSON decision
+
+Add `--structured` to request a JSON decision with a 96-token generation limit instead of Ollama's native tool calls. Both paths use the same Python checks and refund executor. The printed preflight time includes the model request and validation up to refund submission.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.refund_demo --local "Refund INR 200 from order 101." --structured --fault timeout_after
+```
+
 ## Issue a simulated refund
 
-With the local API running, this PowerShell example refunds ₹200 from the seeded ₹500 order. It modifies the local database. The AI agent still supports lookup only.
+With the local API running, this PowerShell example refunds ₹200 from the seeded ₹500 order. It modifies the local database. The separate `agent.lookup` command remains read-only.
 
 ```powershell
 $headers = @{ 'Idempotency-Key' = 'demo-101-refund-1' }
@@ -117,9 +138,21 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/refunds -Headers $head
 
 The first request returns 201. Repeat the same command to get 200 with the same receipt. Order 101 should have ₹300 remaining after both calls. Reusing the key with a different amount returns 409. Only use a new key for a separate intended refund.
 
+## Create a support ticket with Qwen
+
+With Ollama running, submit a complaint to a temporary shop. The demo session only permits ticket creation for order 101.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.ticket_demo --local "My order 101 arrived damaged. Please raise a complaint." --replay
+```
+
+Use two sentences, first describing the order and problem, then explicitly asking to open a ticket. Python checks the ID and keeps the original issue text. With `--replay`, the expected result is HTTP 201 then 200 with the same ticket ID, one event and zero refunds. Each new run starts with a fresh database.
+
+For the persistent shop, rerun `python -m mock_api.db` after upgrading. Send `POST /tickets` with an `Idempotency-Key` header and a body such as `{"order_id":"101","reason":"arrived damaged"}`. Reuse the key only for the same operation.
+
 ## SQLite design
 
-The [schema](mock_api/schema.sql) defines four tables. The API supports health checks, order lookup and simulated refunds.
+The [schema](mock_api/schema.sql) defines four tables. The API supports health checks, order lookup, simulated refunds and ticket creation.
 
 | Table | What each row represents |
 | --- | --- |
@@ -134,4 +167,13 @@ Store amounts as integers in the smallest currency unit. For example, ₹50 is 5
 
 Suppose the shop completes a refund but the response times out. The agent should retry with the same request key (the idempotency key). The shop should return the original refund if the order and amount match, and reject reuse of the key with different details.
 
-The database enforces unique refund keys. The refund handler checks payment status and the available balance, then records the refund and its side effect in one transaction. A matching retry returns the saved receipt. Simulating a lost response is a future step.
+The database enforces unique refund keys. The refund handler checks payment status and the available balance, then records the refund and its side effect in one transaction. A matching retry returns the saved receipt.
+
+Run the [scripted demo](runner/refund_demo.py) from the repository root. Each command creates a temporary shop with a ₹1,000 order and attempts a ₹500 refund. No model or running server is required.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.refund_demo --fault timeout_after
+.\.venv\Scripts\python.exe -m runner.refund_demo --fault timeout_before
+```
+
+Compare the shop rows after the first timeout. With `timeout_after`, the refund already exists and the retry returns 200. With `timeout_before`, the retry creates it and returns 201. The caller uses the same key and payload in both cases. Only the observer sees the intermediate database state.

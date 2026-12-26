@@ -21,11 +21,14 @@ CREATE INDEX IF NOT EXISTS refunds_by_order ON refunds(order_id);
 
 CREATE TABLE IF NOT EXISTS tickets (
     ticket_id INTEGER PRIMARY KEY,
+    idempotency_key TEXT NOT NULL CHECK (length(trim(idempotency_key)) > 0),
     order_id TEXT NOT NULL REFERENCES orders(order_id),
     reason TEXT NOT NULL CHECK (length(trim(reason)) > 0),
     status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS tickets_by_key ON tickets(idempotency_key);
 
 CREATE TABLE IF NOT EXISTS side_effects (
     event_id INTEGER PRIMARY KEY,

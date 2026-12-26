@@ -26,10 +26,11 @@ These are explicit product choices for the simulator. If a policy changes, versi
 
 | Area | Current state |
 | --- | --- |
-| [FastAPI shop](../mock_api/main.py) | Health, order lookup and `POST /refunds` are implemented. A synthetic session limits access. Ticket creation and agent-initiated writes are planned. |
+| [FastAPI shop](../mock_api/main.py) | Health, order lookup, refunds and ticket creation are implemented. A synthetic session limits access. |
+| [Ticket demo](../runner/ticket_demo.py) | Local Qwen proposes a ticket. Python validates the complaint and can replay it in a disposable shop with no refund permission. |
 | [SQLite schema](../mock_api/schema.sql) | [Local setup](../mock_api/db.py) creates four tables and seeds paid, pending and cancelled orders. [Order lookup](../mock_api/services.py) calculates balances from stored refunds. |
-| [Lookup agent](../agent/lookup.py) | Single-decision CLI with scripted, Ollama and OpenAI modes. [Two local Qwen3 examples](LLD.md#local-observations--25-december-2026) ran successfully after an adapter fix. Hosted evaluation, LangGraph and write tools are planned. |
-| Evaluation | No aggregate metrics yet. The scenarios, reports and CI workflow below are proposals. |
+| [Lookup agent](../agent/lookup.py) | Read-only CLI with scripted, Ollama and OpenAI modes. [Two local Qwen3 examples](LLD.md#local-observations--25-december-2026) ran successfully after an adapter fix. Hosted evaluation and LangGraph are planned. |
+| Refund agent | The [isolated demo](../runner/refund_demo.py) accepts scripted or local Qwen decisions and optional timeouts. The [executor](../agent/refund.py) checks explicit INR commands against a synthetic order. Aggregate evaluation and CI are planned. |
 
 ## Architecture
 
