@@ -26,6 +26,7 @@ These are explicit product choices for the simulator. If a policy changes, versi
 
 | Area | Current state |
 | --- | --- |
+| Dashboard | The [offline dashboard](../runner/dashboard.py) presents saved runs, prompt comparisons, failure details and repeated trials. It reads files locally without starting the model or the shop. |
 | [FastAPI shop](../mock_api/main.py) | Health, order lookup, refunds and ticket creation are implemented. A synthetic session limits access. |
 | [Ticket demo](../runner/ticket_demo.py) | Local Qwen proposes a ticket. Python validates the complaint and can replay it in a disposable shop with no refund permission. |
 | [SQLite schema](../mock_api/schema.sql) | [Local setup](../mock_api/db.py) creates four tables and seeds paid, pending and cancelled orders. [Order lookup](../mock_api/services.py) calculates balances from stored refunds. |
@@ -142,7 +143,7 @@ The first release needs a working comparison and an honest explanation of its li
 | Can a cheaper model handle the same workload? | Add a second model adapter. | Compare cost per successful task and critical failures on the same cases. |
 | Can a human review high-value actions? | Persist approval state and resume only an approved, unchanged request. | Show expiry, rejection and repeated approval without duplicate effects. |
 
-Consider a dashboard and tracing when reports become hard to navigate. Consider PostgreSQL and workers when multiple concurrent runs need shared storage. Keep the local workflow available.
+The first Phase 2 dashboard uses the existing trace files. Consider PostgreSQL and workers when multiple concurrent runs need shared storage. Keep the local workflow available.
 
 ## Design decisions and limits
 

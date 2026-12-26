@@ -284,6 +284,12 @@ Git ignores `runs/`. The fingerprint hashes the validated scenario including def
 
 **Replay has two meanings.** A scripted replay uses recorded decisions against a reset shop to debug the executor. A live rerun keeps the scenario and settings fixed but calls the model again. Live responses can vary. Do not count cached or scripted outputs as independent model trials.
 
+## Offline dashboard
+
+`python -m runner.dashboard` discovers suite, comparison and trial reports below `runs/`. The [builder](../runner/dashboard.py) pairs each suite row with its scenario's result and ordered events. The [template](../runner/dashboard.html) renders a standalone HTML snapshot with no external assets. Navigation between views uses the relative run directory and scenario name. The same scenario can appear in many runs.
+
+The page displays recorded verdicts and counts. It does not rescore cases, query SQLite or contact providers. Missing trace data leaves the case visible. Older runs may lack categories. A categorized copy and its original remain separate selectable reports. Rebuild the snapshot to see newly completed runs. The generated file includes data from multiple runs and stays inside the ignored output directory.
+
 ## Scoring and reporting
 
 With `--trials N` greater than one, local runs write one suite per `trial_001`, `trial_002` and subsequent folders. Each trial gets an independent shop and model request. The [trial report](../runner/trials.py) counts successful evaluations, cases that pass every trial and cases that produce the same action name every time. The last metric ignores arguments. Errors and incomplete results exclude a case from both case-level rates. A missing proposal also excludes it from action consistency. A repeated comparison matches on trial number and scenario name and retains each prompt's trial reports.

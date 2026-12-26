@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Agent Reliability Workbench</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1b2338;--muted:#59677e;--line:#e1e6ef;--violet:#5b46cd;--green:#087659;--red:#b33846}
+body{margin:0;background:#f5f6fb;color:var(--ink);font:14px/1.5 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button{background:none;border:none;padding:0}
+:focus-visible{outline:3px solid #957bf5;outline-offset:2px}
+header{background:#171e34;color:white}
+.wrap{max-width:1480px;padding:0 4vw;margin:auto}
+header .wrap,.brand,nav,.row,.filters,.top{display:flex;align-items:center;gap:14px}
+header .wrap{min-height:72px;gap:5vw}
+.brand{font-size:17px;letter-spacing:-.4px;font-weight:650;gap:10px}
+.brand svg{background:#7761ed;border-radius:10px;padding:6px;width:35px;height:35px}
+nav{gap:26px}
+nav button{font-weight:550;color:#b9c3d9;padding:24px 0 21px;border-bottom:3px solid transparent}
+nav button[aria-pressed=true],nav button:hover{color:white;border-color:#aa99ff}
+.local{margin-left:auto;color:#d1daee;font-size:12px}
+.local:before{content:"";display:inline-block;background:#68e3bd;border-radius:50%;width:7px;height:7px;margin-right:8px}
+.top,.row{justify-content:space-between}
+.top{margin:30px 0 22px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}
+h1{font-size:29px;letter-spacing:-1px}
+h2{font-size:17px;letter-spacing:-.3px}
+h3{font-size:15px}
+small,.muted,footer{color:var(--muted);font-size:13px}
+label small{display:block;margin-bottom:4px;font-weight:600}
+select,input{background:white;border:1px solid #d8deeb;border-radius:8px;padding:9px 12px;max-width:100%}
+select{max-width:min(90vw,460px)}
+input{cursor:text;min-width:0;width:155px}
+.cards,.grid{display:grid;gap:16px;margin-bottom:18px}
+.cards{grid-template-columns:repeat(4,1fr)}
+.card,.panel{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #24274c04;min-width:0}
+.card{padding:18px 21px;position:relative}
+.card b{font-size:29px;display:block;letter-spacing:-1px;margin:5px 0}
+.card small:first-child{font-weight:600}
+.card:first-child b{color:var(--violet)}
+.ring{position:absolute;right:18px;top:27%;height:54px;width:54px;border-radius:50%;background:conic-gradient(var(--violet) var(--pct),#eeebff 0);display:grid;place-items:center}
+.ring:before{content:"";background:white;width:40px;height:40px;border-radius:50%}
+.grid{grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);align-items:start}
+.pad{padding:19px 22px}
+.filters{gap:8px;flex-wrap:wrap}
+.filters button,.link,.pill,.badge{font-size:12px;font-weight:600}
+.filters button{border:1px solid var(--line);border-radius:7px;padding:6px 11px;background:white}
+.filters button[aria-pressed=true],.pill{background:#eeeaff;color:#5540bc;border-color:#dcd4ff}
+.head{flex-wrap:wrap}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);background:#f8f9fc;font-weight:600}
+td,th{padding:14px 12px;border-block:1px solid #e9ecf3;white-space:nowrap}
+td:first-child,th:first-child{padding-left:21px}
+td:last-child,th:last-child{padding-right:21px}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#f8f9ff}
+tr.selected{background:#f1efff;box-shadow:inset 3px 0 var(--violet)}
+tr[data-case]{cursor:pointer}
+td button,.link{color:var(--violet);font-weight:600}
+td button:hover,.link:hover{text-decoration:underline}
+.pill,.badge{display:inline-block;padding:3px 9px;border-radius:6px;background:#edf0f6;color:#45526c}
+.pill{background:#eeebff;color:var(--violet)}
+.passed,.improved{color:var(--green);background:#def7ec}
+.failed,.regressed,.error{color:var(--red);background:#ffeaed}
+.bar{display:inline-block;width:56px;height:6px;background:#e7eaf4;border-radius:8px;margin-right:9px;vertical-align:middle;overflow:hidden}
+.bar i{display:block;height:100%;background:#8d7bea;border-radius:8px}
+.meter{height:9px;border-radius:6px;background:#eceef6;overflow:hidden;display:flex}
+.meter span{background:#6752d9}
+.meter span:first-child{background:#9184e4}
+.bars{display:grid;grid-template-columns:32px 1fr 68px;gap:10px;align-items:center;margin-top:16px}
+.bars .meter:last-of-type span{background:#5940cb}
+.bars strong{text-align:right}
+.checks{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.checks summary{cursor:pointer;font-size:13px;font-weight:600}
+.checks .row{margin:6px 0;font-size:13px}
+.note{margin-top:10px;overflow-wrap:anywhere;color:var(--muted);font-size:13px}
+.warn{background:#fff4e1;color:#814d03;padding:10px 14px;border-radius:8px;margin:10px 0}
+.timeline{margin:16px 0 0;padding:0;list-style:none}
+.timeline li{position:relative;padding:0 0 15px 22px;border-left:2px solid #e8e8f5;margin-left:5px}
+.timeline li:last-child{padding-bottom:0;border-color:transparent}
+.timeline li:before{content:"";position:absolute;width:10px;height:10px;border-radius:50%;top:5px;left:-6px;background:#8370df;box-shadow:0 0 0 3px white}
+.timeline li.timeout:before{background:#e29c2c}
+.timeline li.finish:before{background:#159974}
+.timeline strong{font-size:13px}
+.timeline small{font-size:12px}
+.tracehead{border-bottom:1px solid var(--line);padding-bottom:15px}
+.tracehead h2{margin:6px 0 2px}
+footer{margin:18px 0 32px;overflow-wrap:anywhere}
+.empty{padding:42px 20px;text-align:center;color:var(--muted)}
+code{font-size:12px}
+@media(max-width:1050px){.grid{grid-template-columns:1fr}.ring,.local{display:none}.cards{gap:10px}.card{padding:15px}.card b{font-size:24px}}
+@media(max-width:760px){header .wrap{flex-direction:column;gap:0;align-items:start;padding-top:14px}nav{gap:18px}nav button{padding:14px 0;font-size:13px}.cards{grid-template-columns:1fr 1fr}.top{margin-top:18px}.card b{font-size:22px}.pad{padding:15px}.top label,select{width:100%}.top label{min-width:0}.filters{gap:5px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h5l4-9 4 18 4-9h5" fill="none" stroke="white" stroke-width="2.3" stroke-linejoin="round"/></svg>Agent Reliability Workbench</div>
+<nav aria-label="Dashboard views"><button data-view="runs">Run explorer</button><button data-view="comparisons">Prompt comparison</button><button data-view="trials">Repeated trials</button></nav>
+<span class="local">Local snapshot</span>
+</div></header>
+<main class="wrap">
+<div class="top"><div><h1 id="title"></h1><p class="muted" id="subtitle"></p></div>
+<label><small id="selectLabel">Saved run</small><select id="picker"></select></label></div>
+<div id="summary" class="cards"></div>
+<div id="content"></div>
+<footer id="foot"></footer>
+</main>
+<script id="data" type="application/json"><!--RUN_DATA--></script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("data").textContent);
+const $=id=>document.getElementById(id);
+const escapeHTML=value=>String(value??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const words=v=>escapeHTML(v).replaceAll("_"," ");
+const title=v=>words(v).replace(/^./,c=>c.toUpperCase());
+const pct=(n,d)=>d?Number((100*n/d).toFixed(1))+"%":"N/A";
+const ms=n=>Number.isFinite(n)?(n>=1000?(n/1000).toFixed(2)+" s":Number(n.toFixed(2))+" ms"):"N/A";
+const badge=v=>'<span class="badge '+escapeHTML(v)+'">'+title(v)+'</span>';
+const card=(label,value,hint,progress)=>'<div class="card"><small>'+label+'</small><b>'+escapeHTML(value)+'</b><small>'+escapeHTML(hint)+'</small>'+
+    (Number.isFinite(progress)?'<span class="ring" style="--pct:'+progress+'%"></span>':'')+'</div>';
+const counts=o=>Object.entries(o||{}).map(([k,v])=>words(k)+" × "+escapeHTML(v)).join(", ");
+const modes=["runs","comparisons","trials"];
+const titles=["Run explorer","Prompt comparison","Repeated trials"];
+const selected={runs:0,comparisons:0,trials:0};
+let view="runs", active, verdict="all", query="", chosen=0;
+function describe(item){
+  const s=item.summary;
+  return [s.model||(s.mode==="scripted"?"Scripted":s.mode)||"Earlier run",s.prompt?.toUpperCase(),s.split==="heldout"?"Held-out":s.split?title(s.split):null,
+          s.trials>1?s.trials+" trials":null].filter(Boolean).join("  ·  ");
+}
+function show(mode,focusName){
+  view=mode;
+  const items=data[mode],idx=modes.indexOf(mode);
+  active=items[selected[mode]];
+  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===mode));
+  $("title").textContent=titles[idx];
+  $("selectLabel").textContent=["Saved run","Saved comparison","Saved experiment"][idx];
+  $("picker").replaceChildren(...items.map(item=>new Option(describe(item)+"  /  "+item.id,item.id)));
+  $("picker").selectedIndex=selected[mode];
+  $("picker").disabled=!active;
+  $("summary").innerHTML="";
+  $("subtitle").textContent=active?describe(active):"No saved results";
+  $("foot").textContent=(active?"runs/"+active.id+"   ·   ":"")+"Regenerate with python -m runner.dashboard after new runs."+
+      (data.skipped?" Unreadable reports skipped: "+data.skipped:"");
+  if(!active){
+    const cmd=mode==="comparisons"?"runner.compare":"runner.run --local --prompt v2 --trials 3";
+    $("content").innerHTML='<div class="panel empty">Run <code>python -m '+cmd+'</code> with Ollama, then rebuild the dashboard.</div>';
+    return;
+  }
+  if(mode==="runs") explorer(focusName);
+  else if(mode==="comparisons") comparison();
+  else trials();
+}
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>show(b.dataset.view));
+$("picker").onchange=e=>{selected[view]=e.target.selectedIndex;show(view)};
+function table(head,rows){
+  return '<div class="scroll"><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join("")+
+      '</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';
+}
+function explorer(focusName){
+  const s=active.summary, rows=active.rows;
+  chosen=Math.max(0,rows.findIndex(r=>focusName?r.name===focusName:r.status==="failed"));
+  verdict="all";query="";
+  $("summary").innerHTML=card("Task success",pct(s.passed,s.evaluated),s.passed+" of "+s.evaluated+" evaluated",100*s.passed/s.evaluated)+
+    card("Failed cases",s.failed,s.errors+" errors · "+s.incomplete+" incomplete")+
+    card("Duplicate refunds",s.evaluated?s.duplicate_refund_cases:"N/A","Cases with extra refunds")+
+    card("Median latency",ms(s.median_ms),"P95  ·  "+ms(s.p95_ms));
+  $("content").innerHTML='<div class="grid"><section class="panel"><div class="row pad head"><h2>Scenarios <span class="muted" id="num"></span></h2>'+
+    '<div class="filters"><input type="search" id="search" placeholder="Find a scenario" aria-label="Find a scenario">'+
+    ["all","passed","failed","other"].map(v=>'<button data-filter="'+v+'">'+title(v)+'</button>').join("")+'</div></div>'+
+    '<div id="list"></div><div class="pad muted">Timeout recovery &nbsp; <strong>'+pct(s.recovered,s.recoverable)+'</strong> · '+
+    escapeHTML(s.recoverable)+' recoverable cases<br>Primary failures &nbsp; '+(counts(s.failure_categories)||(s.failed?"See failed checks":"None"))+
+    '</div></section><aside class="panel pad" id="trace" aria-live="polite"></aside></div>';
+  $("search").oninput=e=>{query=e.target.value.toLowerCase().replaceAll(" ","_");list()};
+  document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{verdict=b.dataset.filter;list()});
+  list();
+}
+function list(){
+  const rows=active.rows, max=Math.max(1,...rows.map(r=>r.latency_ms||0));
+  const visible=rows.map((r,i)=>i).filter(i=>rows[i].name.includes(query)&&
+    (verdict==="all"||rows[i].status===verdict||verdict==="other"&&["error","incomplete"].includes(rows[i].status)));
+  if(!visible.includes(chosen))chosen=visible[0];
+  $("num").textContent=visible.length+" / "+rows.length;
+  document.querySelectorAll("[data-filter]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.filter===verdict));
+  $("list").innerHTML=visible.length?table(["Scenario","Verdict","Outcome","Latency"],visible.map(i=>{
+    const r=rows[i];
+    return '<tr data-case="'+i+'" class="'+(chosen===i?"selected":"")+'"><td><button>'+title(r.name)+'</button></td><td>'+badge(r.status)+
+      '</td><td>'+words(r.outcome)+'</td><td><span class="bar"><i style="width:'+Math.round(100*r.latency_ms/max)+'%"></i></span>'+ms(r.latency_ms)+'</td></tr>';
+  })):'<div class="empty">No matching scenarios</div>';
+  document.querySelectorAll("[data-case]").forEach(tr=>tr.onclick=()=>{
+    chosen=Number(tr.dataset.case);
+    document.querySelectorAll("[data-case]").forEach(t=>t.classList.toggle("selected",t===tr));
+    trace(rows[chosen]);
+    if(innerWidth<=1050)$("trace").scrollIntoView({block:"start"});
+  });
+  trace(rows[chosen]);
+}
+function trace(r){
+  if(!r){$("trace").textContent="Select a scenario to view its trace.";return}
+  const steps=r.events.map(e=>{
+    const shop=e.shop, label=title(e.event)+(e.attempt?" #"+escapeHTML(e.attempt):"");
+    const info=[e.tool,e.outcome,e.status,e.scheduled_fault].filter(v=>v!=null).map(words);
+    if(shop)info.push(escapeHTML(shop.refunds)+(shop.refunds===1?" refund":" refunds"),
+      escapeHTML(shop.tickets)+(shop.tickets===1?" ticket":" tickets"),"₹"+(shop.refunded_minor/100).toFixed(2));
+    if(e.receipt_id!=null)info.push("Receipt #"+escapeHTML(e.receipt_id));
+    if(e.duration_ms!=null)info.push(ms(e.duration_ms)+" call");
+    return '<li class="'+(e.outcome==="timeout"?"timeout":e.event==="finish"?"finish":"")+'"><div class="row"><strong>'+
+      label+'</strong><small>'+ms(e.elapsed_ms)+'</small></div><small>'+info.join(" · ")+'</small></li>';
+  });
+  const checks=Object.entries(r.checks||{});
+  const detail=checks.length?'<details class="checks"><summary>Validation checks · '+checks.filter(([,ok])=>ok).length+'/'+checks.length+
+    ' passed</summary>'+checks.map(([key,ok])=>'<div class="row">'+title(key)+badge(ok?"passed":"failed")+'</div>').join("")+'</details>':"";
+  $("trace").innerHTML='<div class="tracehead"><div class="row"><span class="pill">Execution trace</span>'+badge(r.status)+'</div><h2>'+
+    title(r.name)+'</h2><small>Expected '+words(r.expected)+' · Observed '+words(r.outcome)+'</small>'+
+    (r.status!=="passed"?'<div class="warn">'+title(r.category||"Check details")+' · '+words(r.detail)+'</div>':'')+'</div>'+
+    '<ol class="timeline">'+steps.join("")+'</ol>'+(steps.length?'<p class="note">Times are elapsed since trace start.</p>':'<p class="note">Trace unavailable for this case.</p>')+detail;
+}
+function runLink(id,name,label){
+  const i=data.runs.findIndex(item=>item.id===id);
+  if(i<0)return label;
+  return '<button class="link" data-run="'+i+'" data-name="'+escapeHTML(name)+'">'+label+'</button>';
+}
+function bindLinks(){
+  document.querySelectorAll("[data-run]").forEach(b=>b.onclick=()=>{
+    selected.runs=Number(b.dataset.run);show("runs",b.dataset.name);window.scrollTo(0,0);
+  });
+}
+function comparison(){
+  const s=active.summary,d=s.delta_percentage_points;
+  $("summary").innerHTML=["v1","v2"].map(v=>card(v.toUpperCase()+" success",pct(s.passed[v],s.paired),
+      s.passed[v]+" of "+s.paired+" paired",100*s.passed[v]/s.paired)).join("")+
+    card("Change",d==null?"N/A":(d>0?"+":"")+d.toFixed(1)+" pp","Percentage points")+
+    card("Evaluated pairs",s.paired+" / "+s.scheduled,s.distinct_messages+" distinct messages");
+  const rows=active.rows.map(r=>{
+    const cells=["v1","v2"].map(v=>{
+      const id=active.id+"/"+v+(s.trials>1?"/trial_"+String(r.trial).padStart(3,"0"):"");
+      return '<td>'+runLink(id,r.name,words(r[v].proposal))+' &nbsp; '+badge(r[v].status)+'</td>';
+    });
+    return '<tr><td>'+title(r.name)+(s.trials>1?" · "+escapeHTML(r.trial):"")+'</td>'+cells.join("")+'<td>'+badge(r.change)+'</td></tr>';
+  });
+  const bars=["v1","v2"].map(v=>'<b>'+v.toUpperCase()+'</b><div class="meter"><span style="width:'+
+    (s.paired?100*s.passed[v]/s.paired:0)+'%"></span></div><strong>'+pct(s.passed[v],s.paired)+'</strong>').join("");
+  $("content").innerHTML='<section class="panel"><div class="pad"><h2>Prompt decisions</h2><div class="bars">'+bars+
+    '</div><p class="note">Select a linked proposal to inspect the corresponding run. Both rates use complete pairs.</p></div>'+
+    table(["Scenario","V1 proposal","V2 proposal","Change"],rows)+'</section>';
+  bindLinks();
+}
+function trials(){
+  const s=active.summary;
+  const metric=(name,m)=>card(name,pct(m.count,m.available),m.count+" of "+m.available+" cases",100*m.count/m.available);
+  $("summary").innerHTML=card("Trial success",pct(s.passed,s.evaluated),s.passed+" of "+s.evaluated+" evaluated")+
+    metric("Always passed",s.all_passed)+metric("Same action",s.same_action)+card("Scheduled calls",s.scheduled,s.errors+" errors · "+s.incomplete+" incomplete");
+  const rows=active.rows.map(r=>{
+    const links=[];
+    for(let i=1;i<=s.trials;i++){
+      const id=active.id+"/trial_"+String(i).padStart(3,"0");
+      links.push(runLink(id,r.name,"Trial "+i));
+    }
+    return '<tr><td>'+title(r.name)+'</td><td>'+escapeHTML(r.passed)+' / '+escapeHTML(r.evaluated)+'</td><td>'+counts(r.proposals)+'</td><td>'+
+      (counts(r.failure_categories)||(r.passed===r.evaluated?"—":"See trial"))+'</td><td>'+links.join(" &nbsp; ")+'</td></tr>';
+  });
+  $("content").innerHTML='<section class="panel"><div class="pad"><h2>Consistency by scenario</h2><p class="note">Same action compares tool names only. A repeated mistake counts as consistent.</p></div>'+
+    table(["Scenario","Passed","Proposals","Primary failures","Inspect"],rows)+'</section>';
+  bindLinks();
+}
+show("runs");
+</script>
+</body>
+</html>

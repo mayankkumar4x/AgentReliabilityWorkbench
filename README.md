@@ -10,6 +10,22 @@ After [local setup](#local-setup), run the offline demo to see how one refund re
 .\.venv\Scripts\python.exe -m runner.demo
 ```
 
+## Open the dashboard
+
+After running the demo, open the [local dashboard](runner/dashboard.py) in your default browser.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.dashboard
+```
+
+1. In **Run explorer**, select the four-case demo and choose **Timeout after**. Compare the refund count at each write. Expand **Validation checks** to see what passed.
+2. In **Prompt comparison**, select a saved comparison and click either proposal to inspect its trace.
+3. In **Repeated trials**, compare the percentage of cases that always passed with the percentage where the tool choice stayed the same.
+
+The last two views need saved [comparisons](#compare-local-prompts) and [repeated trials](#measure-consistency-across-repeated-calls). A fresh clone contains no run history. The dashboard works offline and makes no model calls. Regenerate it after new runs. Use `--no-open` to write the file without launching a browser.
+
+The generated `runs/dashboard.html` includes local reports and trace data. Keep it private unless you have reviewed all the embedded data. Git ignores this folder.
+
 ## Project guides
 
 | Document | When to use it |

@@ -61,6 +61,14 @@ At commit `c45b309`, 75 tests passed. Line coverage was 866/962 (90.02%) and bra
 
 The [benchmark report](BENCHMARK.md) separates scripted recovery from live prompt evaluation. The [offline demo](../runner/demo.py) uses the existing runner to display actual HTTP results beside independently observed refund counts. All four cases passed in local verification. For interviews, start with the two identical timeouts that hide different shop states.
 
+### 8. Inspect saved results visually
+
+The first Phase 2 change replaces manual navigation between JSON files with a [local dashboard](../README.md#open-the-dashboard). Run `python -m runner.dashboard` from the activated environment. The browser displays a snapshot of the saved evidence. You can revisit a failed case without running Qwen again.
+
+For an interview, select the held-out comparison. Follow V2's failed proposal for `no_amount`. The expected action was clarification. The trace shows the refund proposal and the invalid decision with no write. Then open the categorized repeated trials. The same case failed three times. This illustrates how consistent action selection can still produce the wrong response.
+
+The first local browser check covered 27 saved reports, including multiple reports from the same experiment. The automated suite passed 79 tests. These counts describe the initial dashboard verification.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.
