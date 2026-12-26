@@ -2,22 +2,31 @@
 
 How can a support agent recover when a shop processes a refund but the request times out? The goal is to check that the customer receives exactly one refund, even if the agent retries.
 
-## Design documents
+**[Read the benchmark report](docs/BENCHMARK.md)** · Qwen3 4B passed 3/12 held-out cases with the original prompt and 10/12 with the revised prompt. Both remaining failures involved missing information.
+
+After [local setup](#local-setup), run the offline demo to see how one refund request behaves under four different conditions.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.demo
+```
+
+## Project guides
 
 | Document | When to use it |
 | --- | --- |
+| [Build journal and interview guide](docs/BUILD_JOURNAL.md) | Retrace the implementation, run a short demo, review measured results and prepare résumé bullets. |
 | [High-level design (HLD)](docs/HLD.md) | Understand the architecture, design choices, experiments and two-phase roadmap. |
 | [Low-level design (LLD)](docs/LLD.md) | Implement the API, database transactions, agent workflow, failure scenarios and scoring rules. |
 
 Start with the [lost refund response](docs/HLD.md#a-failure-worth-demonstrating), then follow the [example scenario](docs/LLD.md#example-scenario) through the system. Both documents are editable Markdown. The diagrams use Mermaid.
 
-## Planned workflow
+## What works today
 
-1. Simulate orders, refunds, and support tickets with FastAPI and SQLite.
-2. Run a LangGraph agent against scenarios such as timeouts and duplicate requests.
-3. Check the resulting shop records and report failures, latency, and model costs.
+1. Simulate orders, refunds and support tickets with FastAPI and SQLite.
+2. Run scripted decisions or local Qwen against the same scenarios, including lost responses and replayed requests.
+3. Check receipts and database changes, classify failures and compare prompts across repeated trials.
 
-Use scripted decisions for repeatable runs and local or hosted models for comparisons.
+The evaluation loop uses Python. The separate order lookup demo also supports a hosted model. See the [roadmap](docs/HLD.md#roadmap) for planned extensions.
 
 ## Local setup
 

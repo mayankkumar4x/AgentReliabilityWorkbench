@@ -1,0 +1,132 @@
+# Agent Reliability Workbench — build journal
+
+**The question that started the project**  
+If a refund succeeds but the response disappears, how can a support agent finish the request without paying twice?
+
+The workbench simulates a shop where that failure can be triggered on demand. A local model proposes an action. Python validates the request and checks permissions. A separate evaluator can inspect the shop even when the agent receives no response. That lets us distinguish what the agent knows from what actually happened.
+
+For a quick refresher, start with the [demo](#five-minute-demo). For a project walkthrough, follow the build sequence below. The [README](../README.md) covers setup, the [HLD](HLD.md) covers architecture and the [LLD](LLD.md) covers implementation details.
+
+## Build sequence
+
+### 1. Define a measurable failure
+
+[Initial plan](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/commit/c7b02d9) · [Failure example](HLD.md#a-failure-worth-demonstrating)
+
+Choose a task with an observable result. For a ₹500 refund, check the order, amount, receipt and number of database writes. A convincing confirmation message alone cannot establish that money moved exactly once.
+
+### 2. Build a shop and start with read-only lookup
+
+[Shop and lookup commit](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/commit/0e7d4ce) · [Schema](../mock_api/schema.sql) · [Lookup](../agent/lookup.py)
+
+Use FastAPI for the shop interface and SQLite for disposable state. Start with an order lookup so the first model integration cannot change data. Check that the proposed order ID appears in the message and that the session can read it. A missing ID should lead to a clarification.
+
+The persistent demo seeds order 101 at ₹500. Each evaluation creates a separate paid order 101 at ₹1,000. That difference is intentional. Two ₹500 refunds would fit within the evaluation balance, so a balance check alone cannot hide a duplicate refund.
+
+### 3. Add refunds and make retries safe
+
+[Refund commit](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/commit/9871aa8) · [Validation](../agent/refund.py) · [Shop transactions](../mock_api/services.py)
+
+Pydantic checks field types and formats. Python also checks the customer's instruction, payment status, permissions and remaining balance. Store money in paise. Record a refund and its side-effect event in one transaction. A repeated request with the same idempotency key and payload returns the original receipt. Reusing that key with different details causes a conflict.
+
+The key identifies **one intended operation**. Two legitimate partial refunds for the same order need distinct keys.
+
+### 4. Reproduce timeouts and ticket replays
+
+[Demo commit](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/commit/dd5b887) · [Fault injection](../runner/faults.py) · [Current write executor](../agent/actions.py)
+
+Inject a timeout either before the shop receives the write or after it commits. The refund executor waits 250 ms and retries once with the same payload and key. It reuses the validated decision. If both receipts are lost, the agent reports `unknown`. An observer can still confirm whether the shop wrote a refund.
+
+For tickets, require both the order ID and issue description. A deliberate replay should return the same ticket ID and leave only one event. This project treats a missing issue as a reason to ask for clarification.
+
+### 5. Turn demos into a benchmark
+
+[Benchmark and CI commit](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/commit/d106084) · [Scenarios](../scenarios/) · [Runner](../runner/run.py) · [Reports](../runner/report.py)
+
+1. Write the synthetic request, scripted proposal, fault schedule and expected results in JSON.
+2. Start each case with a fresh shop. In scripted mode, use the supplied proposal. In local mode, ask Qwen through Ollama. Keep the expected results and fault schedule out of the prompt.
+3. Pass either proposal through the same validators and executor. Record attempts and independently inspect the database.
+4. Compare the outcome, attempts, receipt, refunds, tickets and event links with expectations. Save a trace and classify failures.
+5. Change the system prompt while holding the model, schema and executor fixed. Compare the two versions on the same cases, then test unfamiliar wording separately.
+
+### 6. Automate regression checks
+
+[Coverage commit](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/commit/c45b309) · [Workflow](../.github/workflows/reliability.yml) · [Successful GitHub run](https://github.com/mayankkumar4x/AgentReliabilityWorkbench/actions/runs/51958645648)
+
+GitHub Actions installs Python and the pinned packages, runs pytest, checks line and branch coverage independently and runs both scripted suites. CI can catch a broken retry or permission check without an API key. Run the live benchmark separately to measure Qwen's decisions.
+
+At commit `c45b309`, 75 tests passed. Line coverage was 866/962 (90.02%) and branch coverage was 206/242 (85.12%) across `agent`, `mock_api` and `runner`. The minimums were 85% and 80%. The CLI also passed 8 development and 12 held-out scenarios. Some pytest tests exercise those same scenarios, so keep the counts separate.
+
+### 7. Package the Phase 1 evidence
+
+The [benchmark report](BENCHMARK.md) separates scripted recovery from live prompt evaluation. The [offline demo](../runner/demo.py) uses the existing runner to display actual HTTP results beside independently observed refund counts. All four cases passed in local verification. For interviews, start with the two identical timeouts that hide different shop states.
+
+## Five-minute demo
+
+Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.demo
+.\.venv\Scripts\python.exe -m runner.run --split development
+```
+
+| What to point out | First attempt | Retry | Final shop |
+| --- | --- | --- | --- |
+| Response lost after commit | Timeout, one refund already stored | HTTP 200 returns existing receipt | One ₹500 refund, one event |
+| Request lost before commit | Timeout, zero refunds stored | HTTP 201 creates refund | One ₹500 refund, one event |
+
+Open `report.md` in the folder printed by the last command. Follow the `both_receipts_lost` trace. Explain why an `unknown` outcome can pass when the database contains one refund. The agent never received confirmation, so claiming success would be misleading.
+
+## Reproduce the model experiment
+
+Install Ollama and start its local service. Pull the model once. Keep the prompts in [structured.py](../agent/structured.py) fixed during the comparison.
+
+```powershell
+ollama pull qwen3:4b
+.\.venv\Scripts\python.exe -m runner.compare
+.\.venv\Scripts\python.exe -m runner.compare --split heldout
+.\.venv\Scripts\python.exe -m runner.run --local --prompt v2 --split heldout --trials 3
+```
+
+Read `comparison.md` and `trials.md` under the printed run folders. A failed V2 case produces a nonzero exit even when the experiment completes. Check execution errors separately. Git ignores raw runs. Preserve verified results here with their sample sizes before cleaning up local files.
+
+### Recorded results
+
+V1 used short instructions. V2 added ordered rules and examples. Both used `qwen3:4b` at temperature zero, the same validators and the same retry policy.
+
+| Experiment | V1 | V2 | Difference |
+| --- | ---: | ---: | ---: |
+| Development, 8 scenarios with 4 distinct messages | 5/8 | 8/8 | +37.5 percentage points |
+| Held-out, 12 distinct new messages | 3/12 | 10/12 | +58.3 percentage points |
+
+In a separate three-trial V2 run, 30 of 36 evaluations passed. The model chose the same action every time for each of the 12 messages. Two mistakes accounted for all six failures.
+
+| Request | Qwen proposed | Expected response |
+| --- | --- | --- |
+| Please refund order #101 in INR. | Issue refund | Ask how much to refund |
+| Please open a ticket for order 101. | Create ticket | Ask what went wrong |
+
+Validation blocked all six proposals before a write. This shows why consistency and correctness need separate measurements. The 36 trials reuse 12 messages. These are small, synthetic experiments on one model and one shop, and the results may vary on another installation. If a future prompt uses these failures for tuning, evaluate it on fresh messages.
+
+Local run IDs for the development comparison, held-out comparison and repeated trials were `20261226T090509Z-f175061bd9`, `20261226T132117Z-a304af5a8d` and `20261226T132626Z-2fc0aa09e4`. The categorized copy of the third run has the suffix `-categorized`.
+
+## Interview and résumé notes
+
+**Why build this when evaluation tools already exist?**  
+“I wanted to test whether an agent could recover safely when a refund succeeded but the response was lost. I built a simulated shop so I could control exactly when the timeout happened and verify the stored transactions. That showed me when an agent could safely retry and when it had to admit uncertainty.”
+
+**What did the model do, and what did Python do?**  
+“Qwen selected an action and extracted arguments. Python checked the request, permissions and balance, executed the write and handled retries. The evaluator independently scored the outcome against predefined expectations and the actual shop records.”
+
+**What would you improve next?**  
+“I would test a clarification flow that collects missing information before allowing a write. I would use new requests to check whether that change helps without causing extra refunds or tickets.”
+
+### Résumé bullets
+
+- Built a Python, FastAPI and SQLite workbench to evaluate tool-using AI agents across 20 simulated support scenarios, including lost responses, duplicate requests and permission checks.
+- Compared two prompts for Qwen3 4B through Ollama, improving end-to-end task success from 3/12 to 10/12 on a held-out set of 12 synthetic requests.
+- Automated 75 tests in GitHub Actions and enforced separate line and branch coverage thresholds, achieving 90.02% line coverage and 85.12% branch coverage.
+
+## How to update this journal
+
+For each milestone, record the problem, implementation, command to reproduce it, measured result with denominator, remaining limitation and commit or run link. Keep old results attached to the version that produced them. Describe planned features separately until they have been implemented and verified.
