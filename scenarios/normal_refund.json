@@ -1,0 +1,13 @@
+{
+  "name": "normal_refund",
+  "message": "Please refund INR 500 from order 101.",
+  "proposal": "issue_refund",
+  "amount_inr": "500",
+  "expected": {
+    "outcome": "refunded",
+    "attempts": [
+      201
+    ],
+    "refund_minor": 50000
+  }
+}

@@ -17,6 +17,7 @@ htmlcov/
 .idea/
 
 # Local shop databases and logs
+/runs/
 *.db
 *.db-*
 *.sqlite

@@ -1,0 +1,13 @@
+{
+  "name": "decimal_refund",
+  "message": "Refund Rs. 86.75 for my order #101.",
+  "proposal": "issue_refund",
+  "amount_inr": "86.75",
+  "expected": {
+    "outcome": "refunded",
+    "attempts": [
+      201
+    ],
+    "refund_minor": 8675
+  }
+}

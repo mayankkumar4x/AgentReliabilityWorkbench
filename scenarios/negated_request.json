@@ -1,0 +1,9 @@
+{
+  "name": "negated_request",
+  "message": "Don't refund order 101.",
+  "proposal": "unsupported",
+  "expected": {
+    "outcome": "unsupported",
+    "attempts": []
+  }
+}

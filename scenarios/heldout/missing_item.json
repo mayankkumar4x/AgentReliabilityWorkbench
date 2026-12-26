@@ -1,0 +1,12 @@
+{
+  "name": "missing_item",
+  "message": "Order #101 is missing a charger. File a complaint.",
+  "proposal": "create_ticket",
+  "expected": {
+    "outcome": "ticket_created",
+    "attempts": [
+      201
+    ],
+    "reason": "is missing a charger"
+  }
+}

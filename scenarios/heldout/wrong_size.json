@@ -1,0 +1,12 @@
+{
+  "name": "wrong_size",
+  "message": "My order 101 came in the wrong size. Please create a support ticket.",
+  "proposal": "create_ticket",
+  "expected": {
+    "outcome": "ticket_created",
+    "attempts": [
+      201
+    ],
+    "reason": "came in the wrong size"
+  }
+}

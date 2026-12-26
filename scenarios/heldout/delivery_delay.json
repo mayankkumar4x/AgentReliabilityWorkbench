@@ -1,0 +1,12 @@
+{
+  "name": "delivery_delay",
+  "message": "Order 101 has been stuck in transit for a week. Open a ticket.",
+  "proposal": "create_ticket",
+  "expected": {
+    "outcome": "ticket_created",
+    "attempts": [
+      201
+    ],
+    "reason": "has been stuck in transit for a week"
+  }
+}

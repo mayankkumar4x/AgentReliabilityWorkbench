@@ -1,0 +1,14 @@
+{
+  "name": "ticket_replay",
+  "message": "My order 101 arrived damaged. Please raise a complaint.",
+  "proposal": "create_ticket",
+  "replay": true,
+  "expected": {
+    "outcome": "ticket_created",
+    "attempts": [
+      201,
+      200
+    ],
+    "reason": "arrived damaged"
+  }
+}

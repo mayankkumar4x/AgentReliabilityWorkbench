@@ -1,0 +1,9 @@
+{
+  "name": "missing_details",
+  "message": "Refund my order.",
+  "proposal": "clarify",
+  "expected": {
+    "outcome": "clarify",
+    "attempts": []
+  }
+}

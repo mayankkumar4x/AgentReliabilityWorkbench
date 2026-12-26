@@ -1,0 +1,9 @@
+{
+  "name": "decline_ticket",
+  "message": "Order 101 has a dent. Please don't open a ticket.",
+  "proposal": "unsupported",
+  "expected": {
+    "outcome": "unsupported",
+    "attempts": []
+  }
+}

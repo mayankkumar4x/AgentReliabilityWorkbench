@@ -1,0 +1,13 @@
+{
+  "name": "rupee_symbol",
+  "message": "Refund ₹240 from order #101.",
+  "proposal": "issue_refund",
+  "amount_inr": "240",
+  "expected": {
+    "outcome": "refunded",
+    "attempts": [
+      201
+    ],
+    "refund_minor": 24000
+  }
+}

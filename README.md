@@ -31,6 +31,83 @@ python3.14 -m venv .venv
 
 In VS Code, use **Python: Select Interpreter** to select `.venv\Scripts\python.exe`.
 
+## Run the scripted evaluation
+
+From the project root with dependencies installed:
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.run
+```
+
+The [JSON scenarios](scenarios/) supply fixed model decisions. Each gets a disposable shop containing a paid ₹1,000 order. No API key, Ollama or running server is required. The [runner](runner/run.py) checks the outcome, write attempts, receipt ID, refunds, tickets and event links. It prints discrepancies and exits nonzero on failures.
+
+To add a case, copy [normal_refund.json](scenarios/normal_refund.json) to a new JSON file in `scenarios/` and give it a unique `name`. For a ₹12.50 refund, change the amount in the message, set `amount_inr` to `"12.50"` and set `expected.refund_minor` to `1250` paise. Keep order 101. Rerun the same command. The [loader](runner/scenarios.py) validates all files before the first case runs.
+
+These results measure the software's handling of known decisions. They do not measure how often Qwen chooses the right action.
+
+### Continuous integration
+
+The [Agent reliability workflow](.github/workflows/reliability.yml) runs on pushes and pull requests. You can also start it from the GitHub Actions tab. It installs the pinned dependencies on Ubuntu with Python 3.14, runs pytest, then runs both scripted suites. A failing command fails the job. Open the failed step in Actions to see the case and failed checks.
+
+The workflow uses predefined decisions and temporary SQLite shops. It requires no Ollama service, hosted model credentials or separate API server. Run live comparisons locally to measure model decisions.
+
+## Evaluate local Qwen
+
+With Ollama running and `qwen3:4b` installed, run
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.run --local
+```
+
+Each case sends only its customer message and shared instructions and schema to local Ollama. Qwen chooses a refund, ticket, clarification or refusal. Python verifies the proposed action before writing to the disposable shop. Retries reuse the validated request. A rejected decision counts as a failed trial. Connection errors are reported separately and never trigger a scripted fallback.
+
+The eight cases contain four distinct messages. Five use the same refund request with different shop conditions. Treat the pass rate as a result for this suite, not a general estimate of model accuracy.
+
+### Compare local prompts
+
+Run both prompts on the same cases with Ollama available.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.compare
+```
+
+The comparison requests one decision per case with the original prompt (v1), then repeats the suite with ordered rules and examples (v2). Both use the same schema, model settings, shop and retry policy. Open `comparison.md` in the printed run folder for side-by-side decisions and trace links. `comparison.json` contains the paired counts and change in percentage points. A pair with a missing result or execution error is excluded from both rates. The comparison exits nonzero for an unavailable pair or a failed v2 case.
+
+To run just the second prompt, use `python -m runner.run --local --prompt v2` in the activated environment. The default local prompt remains v1.
+
+### Evaluate unseen wording
+
+The default development suite contains eight cases and four distinct messages. The [held-out suite](scenarios/heldout/) contains twelve other messages. Three each cover refund commands, support tickets, incomplete requests and requests to decline. Both suites use the same synthetic order 101.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.run --split heldout
+.\.venv\Scripts\python.exe -m runner.compare --split heldout
+```
+
+The first command verifies the fixtures without Ollama. The second makes 24 local calls, one per prompt per case. For a single prompt, use `python -m runner.run --local --prompt v2 --split heldout` in the activated environment. Keep results separate from development scores. Once you use these failures to revise a prompt, reserve fresh messages for the next independent evaluation.
+
+### Measure consistency across repeated calls
+
+Run three trials on each of the twelve held-out cases with V2 (36 local calls).
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.run --local --prompt v2 --split heldout --trials 3
+```
+
+Each trial starts with a fresh shop and a new Ollama request. A refund retry within that trial reuses the validated action. Open `trials.md` for pass counts, action frequencies and links to individual reports. The runner also saves `trials.json`. A failed case makes the command exit nonzero after all trials finish.
+
+For both prompts use `python -m runner.compare --split heldout --trials 3` in the activated environment (72 calls). The default is one trial. Temperature stays at zero. Repeating a message tests reproducibility under these settings and adds no new customer wording.
+
+### Inspect a run
+
+Each failed evaluation gets one primary category in the reports. For example, proposing a refund when the request needs clarification is `wrong_action`. Proposing the right refund tool with a mismatched order ID is `invalid_arguments`. The failed checks and trace remain available for diagnosis. Execution errors and incomplete runs are counted separately. See the [classification rules](docs/LLD.md#failure-categories).
+
+Start with `report.md` in the printed run folder. Its table links each scenario to its trace. The same folder contains `report.json` with counts, latency and per-case results. Task success uses cases with completed checks. Execution errors and incomplete cases appear separately and cause a nonzero exit. Recovery covers cases where a single scheduled timeout fired and the refund could still be confirmed on retry.
+
+Each invocation prints a new local folder under `runs/`. Open `case_timeout_after/trace.jsonl` inside it. Each line describes one step. The first write times out, but its shop snapshot already shows one refund. The retry returns 200 and the refund count stays at one. Compare this with `case_timeout_before`, where the first count is zero.
+
+Each case also has a `manifest.json` with the scenario fingerprint and settings, and a `result.json` with the verdict and individual checks. An execution error records the exception type. Git ignores these local files.
+
 ## Initialize the local shop
 
 Run this from the repository root to create the four tables in `mock_api/shop.db` and print the orders.

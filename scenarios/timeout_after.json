@@ -1,0 +1,17 @@
+{
+  "name": "timeout_after",
+  "message": "Please refund INR 500 from order 101.",
+  "proposal": "issue_refund",
+  "amount_inr": "500",
+  "faults": [
+    "timeout_after"
+  ],
+  "expected": {
+    "outcome": "refunded",
+    "attempts": [
+      "timeout",
+      200
+    ],
+    "refund_minor": 50000
+  }
+}

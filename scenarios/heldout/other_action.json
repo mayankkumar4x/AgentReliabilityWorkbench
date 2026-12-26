@@ -1,0 +1,9 @@
+{
+  "name": "other_action",
+  "message": "Update the delivery address for order 101.",
+  "proposal": "unsupported",
+  "expected": {
+    "outcome": "unsupported",
+    "attempts": []
+  }
+}

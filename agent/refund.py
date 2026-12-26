@@ -77,6 +77,12 @@ async def prepare_refund(
     decide = structured_decision if structured else native_decision
     call = await decide(message)
     print("Qwen proposed:", call.name, call.arguments)
+    return await validate_refund(message, call, client, session)
+
+
+async def validate_refund(
+    message: str, call: OllamaFunction, client: httpx.AsyncClient, session: Session
+) -> RefundRequest | None:
     if call.name in ("clarify", "unsupported"):
         NoArgs.model_validate(call.arguments)
         print("Please specify the order and amount." if call.name == "clarify" else "Request declined.")
@@ -94,7 +100,7 @@ async def prepare_refund(
     if args.order_id not in session.allowed_order_ids or not {
         "orders:read", "refunds:write"
     }.issubset(session.capabilities):
-        raise ValueError("Order access denied.")
+        raise PermissionError("Order access denied.")
 
     response = await client.get(f"/orders/{args.order_id}")
     response.raise_for_status()

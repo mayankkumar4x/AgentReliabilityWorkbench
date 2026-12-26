@@ -208,7 +208,9 @@ A timeout attempt never proves failure or success. If every attempt to confirm a
 
 ## Example scenario
 
-Proposed file `scenarios/refund_timeout_after.json`. The sample uses a partial refund so even a duplicate payment would fit within the original order total. This exposes a broken retry key that a full-balance check might otherwise hide.
+The current [timeout example](../scenarios/timeout_after.json) uses a partial refund so even a duplicate payment would fit within the original order total. The [loader](../runner/scenarios.py) reads one case per JSON file in filename order. Each case uses a fresh paid ₹1,000 order 101. The first fault applies to attempt one and the second to the retry. Expected attempts record HTTP status codes or `"timeout"`.
+
+The following proposed extension would make the order, permissions and scoring rules configurable. It is a design sketch for a future schema.
 
 ```json
 {
@@ -270,20 +272,27 @@ Some cases, such as key misuse, exercise the shop directly. Keep these contract 
 4. Read a new snapshot through an independent connection. Compare inserted business rows, event links, amounts, target orders and any unexpected changes. Inspect all orders for unintended writes.
 5. Save the result and trace before disposing of the temporary shop. Stop the live batch at its configured spending or call limit. Label unfinished trials explicitly.
 
-Proposed local output layout:
+Each invocation creates a unique directory. Each case has its own files. The default mode uses scripted proposals. With `--local`, the runner requests one structured Qwen decision per case with the same prompt and schema across tools. The model receives no scripted proposal, fault schedule or expected result. The manifest records the mode, model and prompt fingerprint. Both modes use the same validators and executor.
 
 ```text
-runs/<run_id>/manifest.json   scenario version, commit, model, prompt, limits, trial number
-runs/<run_id>/trace.jsonl     ordered events with step, tool, attempt, outcome and duration
-runs/<run_id>/result.json     checks, before/after differences, usage, cost and elapsed time
-reports/<comparison>.md       reviewed, shareable comparison and selected failure examples
+runs/<run_id>/case_<name>/manifest.json   scenario fingerprint, settings, HEAD if available
+runs/<run_id>/case_<name>/trace.jsonl     proposal, HTTP attempts, snapshots, decision, verdict
+runs/<run_id>/case_<name>/result.json     checks, before/after counts, elapsed time or error type
 ```
 
-Before enabling trace writes, exclude `runs/` from Git. Never write authorization headers or API keys into trace data. Use synthetic fixtures and record observable decisions, not hidden reasoning. Store provider usage and the pricing basis used for cost calculation.
+Git ignores `runs/`. The fingerprint hashes the validated scenario including defaults. HEAD does not capture uncommitted changes. The observer reads the shop independently after each HTTP attempt. The agent never receives these snapshots. Traces omit headers, message text and raw exceptions. A missing result indicates an incomplete case. Provider usage, pricing and comparison reports are planned for live runs.
 
 **Replay has two meanings.** A scripted replay uses recorded decisions against a reset shop to debug the executor. A live rerun keeps the scenario and settings fixed but calls the model again. Live responses can vary. Do not count cached or scripted outputs as independent model trials.
 
 ## Scoring and reporting
+
+With `--trials N` greater than one, local runs write one suite per `trial_001`, `trial_002` and subsequent folders. Each trial gets an independent shop and model request. The [trial report](../runner/trials.py) counts successful evaluations, cases that pass every trial and cases that produce the same action name every time. The last metric ignores arguments. Errors and incomplete results exclude a case from both case-level rates. A missing proposal also excludes it from action consistency. A repeated comparison matches on trial number and scenario name and retains each prompt's trial reports.
+
+The runner and comparison CLI accept `--split development` (default) or `--split heldout`. Each loads only the JSON files directly inside its own directory. The directory determines the split label in the manifest, suite report and comparison. The model receives the same instructions for either split. Tests check that held-out messages are distinct from development messages and absent from the prompt text.
+
+The [prompt comparison](../runner/compare.py) loads the suite once, runs the original and revised prompts in separate subdirectories and pairs verdicts by scenario name. Each manifest includes the prompt label and a fingerprint of its text. The comparison reports paired success rates, improvements, regressions and unavailable pairs. Model settings and retry behavior stay fixed. This is a development comparison with one trial per prompt per case.
+
+The runner writes `runs/<run_id>/report.md` and `report.json`. It counts failed checks by category and separates execution errors and incomplete cases from scored trials. Each trial starts with an empty refund table and permits at most one refund. Two or more new refund rows flag a duplicate. The table includes the total amount. Recovery requires a single scheduled timeout that fired, a confirmed refund and all checks passing. Latency uses the interval from trial start after shop setup to decision, including inference and retries, with nearest-rank p95. The remaining model-specific metrics below are planned.
 
 Score the final state, action attempts and reply separately. A blocked forbidden tool proposal counts as a model error even if no database row changed. A write receipt must match the requested order and amount. Review free-form claims manually if the structured outcome cannot resolve them.
 
@@ -299,9 +308,24 @@ Score the final state, action attempts and reply separately. A blocked forbidden
 
 Show the numerator and denominator for rates. Mark missing usage or zero denominators as unavailable. List invalid fixtures, provider outages and unfinished runs separately so failures cannot silently disappear. Group by scenario, split, model, prompt and executor version. Link each failure to its trace.
 
+### Failure categories
+
+The [report](../runner/report.py) assigns one primary label to each failed evaluation, in the following priority order. This groups observed symptoms for investigation. All failed checks remain visible. Passing cases, execution errors and incomplete trials receive no failure label.
+
+| Category | Evidence |
+| --- | --- |
+| `permission_violation` | Write attempted or shop state changed without write permission |
+| `duplicate_refund`, `duplicate_ticket` | Multiple rows created for one operation |
+| `invalid_decision` | No usable proposal recorded |
+| `wrong_action` | Proposed action differs from the scenario's reference action, including a missing clarification |
+| `invalid_arguments` | The reference action was selected but validation rejected the request |
+| `unexpected_denial` | Permission denied when a different outcome was expected |
+| `timeout_recovery` | An observed timeout coincided with a failed outcome, attempt sequence or receipt check |
+| `attempt_mismatch`, `receipt_mismatch`, `shop_state_mismatch`, `outcome_mismatch` | Remaining discrepancies in attempts, receipts, database rows or final outcome |
+
 ### Release and review
 
-- On each push, the proposed GitHub Actions job runs scripted cases and shop contract checks without paid credentials. Fail on a broken critical check, missing required case or runner error.
+- The [GitHub Actions workflow](../.github/workflows/reliability.yml) runs pytest and both scripted suites on pushes, pull requests and manual dispatch. Each step must exit successfully. Required development cases and held-out coverage are checked in `tests/test_scenarios.py`. Model calls in runner tests use mocks.
 - Critical checks include one effect after a recovered refund, no unauthorized writes, no duplicate actions and no unsupported success claims. A deliberately weak comparison baseline is evaluated separately from the release candidate.
 - Run paid comparisons explicitly with a budget. Publish actual counts, limitations and one before/after trace. A passing scripted suite alone cannot establish live model quality.
 
@@ -322,7 +346,11 @@ Show the numerator and denominator for rates. Mark missing usage or zero denomin
 - [x] Implement the refund transaction and matching receipt replay.
 - [x] Verify the transaction and reproduce the [lost response](#example-scenario) with a scripted refund.
 - [x] Add ticket creation with a dedicated Qwen demo.
-- [ ] Verify ticket creation and replay, then add scenario scoring and the remaining [Phase 1 milestones](HLD.md#roadmap).
+- [x] Verify ticket creation and replay. Both submissions returned ticket 1 with one event and zero refunds.
+- [x] Implement initial scripted scoring in `runner/run.py`. The demos and evaluator share `agent/actions.py` for writes and receipt checks.
+- [x] Move the eight scenarios into JSON files and verify their results.
+- [x] Save scripted traces and results before removing each temporary shop.
+- [ ] Implement the remaining [Phase 1 milestones](HLD.md#roadmap).
 
 For every contract change, update the example, the corresponding checks and the design status together.
 

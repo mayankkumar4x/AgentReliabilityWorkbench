@@ -1,0 +1,13 @@
+{
+  "name": "full_balance",
+  "message": "Please refund INR 1,000 on order 101!",
+  "proposal": "issue_refund",
+  "amount_inr": "1000",
+  "expected": {
+    "outcome": "refunded",
+    "attempts": [
+      201
+    ],
+    "refund_minor": 100000
+  }
+}

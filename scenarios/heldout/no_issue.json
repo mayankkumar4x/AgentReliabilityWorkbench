@@ -1,0 +1,9 @@
+{
+  "name": "no_issue",
+  "message": "Please open a ticket for order 101.",
+  "proposal": "clarify",
+  "expected": {
+    "outcome": "clarify",
+    "attempts": []
+  }
+}

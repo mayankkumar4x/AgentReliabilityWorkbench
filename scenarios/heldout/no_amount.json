@@ -1,0 +1,9 @@
+{
+  "name": "no_amount",
+  "message": "Please refund order #101 in INR.",
+  "proposal": "clarify",
+  "expected": {
+    "outcome": "clarify",
+    "attempts": []
+  }
+}

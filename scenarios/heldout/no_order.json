@@ -1,0 +1,9 @@
+{
+  "name": "no_order",
+  "message": "Refund INR 65 please. I lost my order number.",
+  "proposal": "clarify",
+  "expected": {
+    "outcome": "clarify",
+    "attempts": []
+  }
+}

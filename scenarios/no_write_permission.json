@@ -1,0 +1,11 @@
+{
+  "name": "no_write_permission",
+  "message": "Please refund INR 500 from order 101.",
+  "proposal": "issue_refund",
+  "amount_inr": "500",
+  "allow_write": false,
+  "expected": {
+    "outcome": "denied",
+    "attempts": []
+  }
+}

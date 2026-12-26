@@ -10,10 +10,11 @@ from uuid import uuid4
 
 import httpx
 
+from agent.actions import submit
 from agent.refund import prepare_refund
 from mock_api.db import connect, initialize
 from mock_api.main import Session, create_app
-from mock_api.services import RefundReceipt, RefundRequest
+from mock_api.services import RefundRequest
 from runner.faults import RefundFaultTransport, TimeoutKind
 
 
@@ -56,32 +57,17 @@ async def run(
                 show_state(path)
                 return
 
-        # Never ask the model to regenerate a request on retry.
-        payload = request.model_dump()
-        headers = {"Idempotency-Key": str(uuid4())}
-        for attempt in (1, 2):
-            try:
-                response = await client.post("/refunds", json=payload, headers=headers)
-            except httpx.ReadTimeout:
-                print(f"Attempt {attempt}: timeout, outcome unknown to the caller")
-                show_state(path)
-                if attempt == 1:
-                    await asyncio.sleep(0.25)
-                continue
+        attempts = []
 
-            response.raise_for_status()
-            receipt = RefundReceipt.model_validate_json(response.content)
-            if (
-                receipt.order_id != request.order_id
-                or receipt.amount_minor != request.amount_minor
-                or receipt.currency != "INR"
-            ):
-                raise ValueError("Refund receipt does not match the request")
-            print(f"Attempt {attempt}: HTTP {response.status_code}, refund ID {receipt.refund_id}")
-            print(f"Confirmed INR {receipt.amount_minor / 100:.2f} refund for order {receipt.order_id}.")
+        def observe(status):
+            attempts.append(status)
+            print(f"Attempt {len(attempts)}: {status}")
             show_state(path)
-            return
-    raise SystemExit("Refund unconfirmed after two attempts.")
+
+        receipt = await submit(client, request, str(uuid4()), observe)
+        if receipt is None:
+            raise SystemExit("Refund unconfirmed after two attempts.")
+        print(f"Confirmed INR {receipt.amount_minor / 100:.2f} refund for order {receipt.order_id}.")
 
 
 if __name__ == "__main__":
@@ -98,5 +84,5 @@ if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         try:
             asyncio.run(run(Path(directory) / "shop.db", fault, args.local, structured=args.structured))
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError, PermissionError) as exc:
             parser.exit(1, f"Refund not confirmed: {exc}\n")

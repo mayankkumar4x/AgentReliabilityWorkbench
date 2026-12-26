@@ -9,10 +9,10 @@ from uuid import uuid4
 
 import httpx
 
+from agent.actions import submit
 from agent.ticket import prepare_ticket
 from mock_api.db import connect, initialize
 from mock_api.main import Session, create_app
-from mock_api.services import TicketReceipt
 
 
 async def run(path: Path, message: str, replay: bool) -> None:
@@ -30,15 +30,11 @@ async def run(path: Path, message: str, replay: bool) -> None:
     if ticket.order_id not in session.allowed_order_ids or "tickets:write" not in session.capabilities:
         raise ValueError("Ticket access denied.")
 
-    headers = {"Idempotency-Key": str(uuid4())}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=shop), base_url="http://shop") as api:
-        for _ in range(2 if replay else 1):
-            response = await api.post("/tickets", json=ticket.model_dump(), headers=headers)
-            response.raise_for_status()
-            receipt = TicketReceipt.model_validate_json(response.content)
-            if receipt.order_id != ticket.order_id:
-                raise ValueError("Ticket receipt does not match the order.")
-            print(f"HTTP {response.status_code}: ticket {receipt.ticket_id}, {receipt.status}")
+        receipt = await submit(api, ticket, str(uuid4()), print, replay_ticket=replay)
+        if receipt is None:
+            raise SystemExit("Ticket unconfirmed.")
+        print(f"Ticket {receipt.ticket_id}, {receipt.status}")
 
     with closing(connect(path)) as db:
         counts = db.execute(

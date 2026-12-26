@@ -35,6 +35,10 @@ async def prepare_ticket(message: str) -> TicketRequest | None:
         TicketDecision,
     )
     print("Qwen proposed:", decision.model_dump_json())
+    return validate_ticket(message, decision)
+
+
+def validate_ticket(message: str, decision: TicketDecision) -> TicketRequest | None:
     if decision.name != "create_ticket":
         print("Please specify an order and issue." if decision.name == "clarify" else "Request declined.")
         return None

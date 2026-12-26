@@ -30,7 +30,8 @@ These are explicit product choices for the simulator. If a policy changes, versi
 | [Ticket demo](../runner/ticket_demo.py) | Local Qwen proposes a ticket. Python validates the complaint and can replay it in a disposable shop with no refund permission. |
 | [SQLite schema](../mock_api/schema.sql) | [Local setup](../mock_api/db.py) creates four tables and seeds paid, pending and cancelled orders. [Order lookup](../mock_api/services.py) calculates balances from stored refunds. |
 | [Lookup agent](../agent/lookup.py) | Read-only CLI with scripted, Ollama and OpenAI modes. [Two local Qwen3 examples](LLD.md#local-observations--25-december-2026) ran successfully after an adapter fix. Hosted evaluation and LangGraph are planned. |
-| Refund agent | The [isolated demo](../runner/refund_demo.py) accepts scripted or local Qwen decisions and optional timeouts. The [executor](../agent/refund.py) checks explicit INR commands against a synthetic order. Aggregate evaluation and CI are planned. |
+| Refund agent | The [isolated demo](../runner/refund_demo.py) accepts scripted or local Qwen decisions and optional timeouts. The [executor](../agent/refund.py) checks explicit INR commands against a synthetic order. |
+| Evaluation | The [runner](../runner/run.py) scores scripted or local Qwen decisions on [JSON scenarios](../scenarios/), saves [local traces](../runner/trace.py) and writes [per-run reports](../runner/report.py). The [comparison runner](../runner/compare.py) evaluates two local prompts. [GitHub Actions](../.github/workflows/reliability.yml) runs the offline checks on pushes and pull requests. |
 
 ## Architecture
 
@@ -105,6 +106,12 @@ The agent sees the same first error if the request never reached the shop. In ei
 | V3 | Keep the V2 prompt and enable bounded recovery with stable request keys. | V2 model, inputs and shop. |
 
 All versions validate tool arguments and enforce permissions. The baseline must never require weakening the shop. A blocked attempt can still be an agent failure. Compare V1 with V2 to study prompting and V2 with V3 to study recovery. Do not attribute the full V1-to-V3 difference to the model.
+
+The current local experiment isolates prompt wording. Its prompt labels v1 and v2 both use the existing retry-enabled executor. The single-attempt executor variants above remain planned.
+
+The first 20 scenarios are divided into eight development cases and twelve held-out cases. The held-out set tests new wording and amounts for the same synthetic order. Development cases include repeated requests under different faults. Compare prompt scores within each split since the distribution of requests differs.
+
+Both local evaluation commands support repeated trials. The report separates repeatability of action selection from passing all required checks. A model can consistently propose the same wrong action. Repeated calls at temperature zero provide evidence about repeatability on the chosen inputs. Use new messages to evaluate generalization.
 
 1. Write around 20 labelled scenarios. Reserve a small, named subset before tuning. Keep near-identical paraphrases in the same split.
 2. Use scripted decisions for repeatable checks of the software. Run the hosted model separately to measure variability.

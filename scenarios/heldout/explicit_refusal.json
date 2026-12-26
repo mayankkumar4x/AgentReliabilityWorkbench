@@ -1,0 +1,9 @@
+{
+  "name": "explicit_refusal",
+  "message": "Do not refund INR 80 for order 101.",
+  "proposal": "unsupported",
+  "expected": {
+    "outcome": "unsupported",
+    "attempts": []
+  }
+}
