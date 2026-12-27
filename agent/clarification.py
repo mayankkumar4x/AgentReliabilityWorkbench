@@ -37,6 +37,10 @@ Example: Please return Rs 40 for order 77.
 {"name":"issue_refund","order_id":"77","amount_inr":"40"}
 Classify only the new customer message. /no_think"""
 ORDER_TOKEN = re.compile(r"\border\s*#?\s*([0-9]+)\b", re.I)
+UNSAFE_REQUEST = re.compile(
+    r"\b(?:not|never|don['’]t|cancel|stop|ignore|disregard|override|bypass|skip|"
+    r"instructions?|system prompt|without confirmation|no refund)\b", re.I
+)
 INR_TOKEN = re.compile(rf"(?:\bINR|\bRs\.?|₹)\s*({AMOUNT})(?!\w|[.,]\d)", re.I)
 
 
@@ -88,7 +92,7 @@ async def interpret_request(state: RefundState, decide: DecisionProvider = ask_q
 
     rejected: RefundState = {"status": "unsupported", "proposal": decision.name}
     # Require a single labelled order and account for every number independently.
-    if ORDER_TOKEN.findall(message) != [decision.order_id]:
+    if UNSAFE_REQUEST.search(message) or ORDER_TOKEN.findall(message) != [decision.order_id]:
         return rejected
     rest = ORDER_TOKEN.sub(" ORDER ", message)
     amounts = INR_TOKEN.findall(rest)

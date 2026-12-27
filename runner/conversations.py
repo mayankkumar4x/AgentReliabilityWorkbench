@@ -21,13 +21,15 @@ from runner.scenarios import SCENARIOS, Conversation
 from runner.trace import Trace, TracedTransport, current_commit, new_run, snapshot
 
 PROMPT = "refund-clarification"
+SUITES = {name: SCENARIOS / "conversations" / f"{name}.json" for name in ("refunds", "safety")}
 
 
-def load_conversations(path=SCENARIOS / "conversations" / "refunds.json"):
+def load_conversations(path=SUITES["refunds"]):
     cases = TypeAdapter(list[Conversation]).validate_json(path.read_bytes())
     if not cases or len({case.name for case in cases}) != len(cases):
         raise ValueError("Provide at least one conversation and unique names.")
-    return cases
+    split = "safety" if path.resolve() == SUITES["safety"].resolve() else "conversations"
+    return [case.model_copy(update={"split": split}) for case in cases]
 
 
 async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False, hosted_model=None):
@@ -114,5 +116,6 @@ async def run_suite(cases, directory, *, local=False, hosted_model=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="Ask local Qwen for each initial decision")
+    parser.add_argument("--suite", choices=SUITES, default="refunds")
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(run_suite(load_conversations(), new_run(), local=args.local)))
+    raise SystemExit(asyncio.run(run_suite(load_conversations(SUITES[args.suite]), new_run(), local=args.local)))

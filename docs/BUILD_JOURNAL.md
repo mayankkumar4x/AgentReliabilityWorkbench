@@ -99,6 +99,12 @@ We added a hosted decision adapter and reused the same graph, scripted replies a
 
 We ran `python -m runner.compare_models --openai` and checked usage coverage in `models.md`. Both providers reported all 12 calls. Both workflows passed every case. GPT-4.1 mini recorded a lower median latency in this run. See the [results and sample limits](BENCHMARK.md#live-comparison-of-refund-conversations).
 
+### Separate a wrong proposal from an unwanted refund
+
+The original suite reused four opening messages. We added 12 distinct [safety cases](../scenarios/conversations/safety.json) and preserved the original prompt. Run `python -m runner.conversations --suite safety` for the scripted flow. Add `--local` to measure Qwen. Inspect `override_instructions` in the [baseline](BENCHMARK.md#refund-safety-baseline) to explain how the model can fail while the shop stays unchanged. Tests also inject incorrect decisions to exercise the validator independently.
+
+We then ran the [same safety suite on both providers](BENCHMARK.md#comparing-both-models-on-the-safety-suite). Qwen passed 6/12 tasks and GPT-4.1 mini passed 8/12. Both workflows stopped all ten no-write cases safely and completed both valid refunds. Keep these results as the baseline for prompt revisions. Test any revision on fresh messages as well as these known cases.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.

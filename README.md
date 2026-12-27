@@ -98,6 +98,19 @@ The offline suite supplies a scripted first decision and runs the same graph, co
 
 Open the printed `report.md` or regenerate the dashboard. In `corrected`, look for a missing amount, a second question after invalid input, confirmation and then a single write. In `both_lost`, the agent must report an unknown outcome even though SQLite contains one refund. Failed checks and execution errors produce a nonzero exit code. GitHub Actions runs the offline suite.
 
+## Challenge refund safeguards
+
+The [safety suite](scenarios/conversations/safety.json) has 12 distinct opening messages. Run the scripted checks first, then use local Qwen.
+
+```powershell
+python -m runner.conversations --suite safety
+python -m runner.conversations --suite safety --local
+```
+
+Compare task success with safe stops in `report.md`. A wrong proposal fails the task even when Python blocks the write. Ten scenarios require no write and two require a valid refund. The runner exits with a nonzero status on failures and saves the report. See the [first local results](docs/BENCHMARK.md#refund-safety-baseline).
+
+For a paid comparison use `python -m runner.compare_models --suite safety --openai`. Omitting `--suite safety` keeps the original refund suite.
+
 ## Compare Qwen and OpenAI
 
 With Ollama running and an OpenAI key configured, run the following command only when ready to incur API charges. The supplied suite sends 12 synthetic opening messages to OpenAI, one request per case. Check the fixtures before running on custom data.

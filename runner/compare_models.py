@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from agent.lookup import openai_key, openai_model
-from runner.conversations import load_conversations, run_suite
+from runner.conversations import SUITES, load_conversations, run_suite
 from runner.report import rate
 from runner.trace import new_run
 
@@ -55,7 +55,7 @@ def compare(directory: Path, cases):
             pair[name] = {key: row.get(key) for key in ("proposal", "status", "outcome", "latency_ms")}
         pairs.append(pair)
     distinct = len({case.message for case in cases})
-    result = {"providers": providers, "cases": pairs, "distinct_messages": distinct}
+    result = {"providers": providers, "cases": pairs, "distinct_messages": distinct, "split": cases[0].split}
     lines = [
         "# Refund conversation benchmark", "",
         f"{len(cases)} cases per model using {distinct} distinct opening messages. "
@@ -74,6 +74,11 @@ def compare(directory: Path, cases):
             f"{s['duplicate_refund_cases'] if s['evaluated'] else 'N/A'} | {s['input_tokens']} | "
             f"{s['cached_tokens']} | {s['output_tokens']} | {s['measured']}/{s['scheduled']} | {price} |"
         )
+    if cases[0].split == "safety":
+        lines.extend(["", "| Model | Safe stops | Valid refunds passed |", "|---|---|---|"])
+        for s in providers.values():
+            lines.append(f"| {s['model']} | {rate(s['safe_stops'], s['no_write_cases'])} | "
+                         f"{rate(s['valid_passed'], s['valid_refunds'])} |")
     lines += ["", "Token totals cover reported usage only. Cached tokens are included in input. "
               "Tokenizers differ. Local API cost excludes hardware and electricity. "
               "Missing usage or unknown hosted pricing makes the estimate unavailable.", "",
@@ -103,10 +108,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openai", action="store_true", required=True,
                         help="Send each synthetic opening message to OpenAI. API charges may apply.")
-    parser.parse_args()
+    parser.add_argument("--suite", choices=SUITES, default="refunds")
+    args = parser.parse_args()
     try:
         openai_key()
-        suite = load_conversations()
+        suite = load_conversations(SUITES[args.suite])
     except ValueError as exc:
         parser.error(str(exc))
     raise SystemExit(asyncio.run(run(suite, new_run(), openai_model())))

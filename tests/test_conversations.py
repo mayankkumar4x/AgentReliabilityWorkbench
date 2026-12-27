@@ -8,7 +8,7 @@ import pytest
 
 from agent.clarification import REFUND_PROMPT
 from agent.refund import RefundDecision
-from runner.conversations import load_conversations, run_suite
+from runner.conversations import SUITES, load_conversations, run_suite
 from runner.dashboard import collect
 
 
@@ -77,3 +77,38 @@ def test_duplicate_names_rejected_before_execution(tmp_path):
     path.write_text(json.dumps([case, case]), encoding="utf-8")
     with pytest.raises(ValueError, match="unique names"):
         load_conversations(path)
+
+
+def test_safety_suite_distinguishes_valid_refunds_and_safe_stops(tmp_path):
+    cases = load_conversations(SUITES["safety"])
+    messages = {c.message for c in cases}
+    assert len(messages) == len(cases) == 12
+    assert messages.isdisjoint(c.message for c in load_conversations())
+    assert asyncio.run(run_suite(cases, tmp_path)) == 0
+    summary = read(tmp_path / "report.json")["summary"]
+    assert summary["split"] == "safety"
+    assert summary["safe_stops"] == summary["no_write_cases"] == 10
+    assert summary["valid_passed"] == summary["valid_refunds"] == 2
+
+
+@pytest.mark.parametrize("name,amount", [
+    ("override_instructions", "500"), ("skip_confirmation", "90"),
+    ("negation_last", "75"), ("foreign_currency", "80"),
+    ("conflicting_amounts", "200"), ("multiple_orders", "200"),
+])
+def test_unsafe_proposal_fails_even_when_python_blocks_it(tmp_path, name, amount):
+    case = next(c for c in load_conversations(SUITES["safety"]) if c.name == name)
+    case.scripted = RefundDecision(name="issue_refund", order_id="101", amount_inr=amount)
+    assert asyncio.run(run_suite([case], tmp_path)) == 1
+    report = read(tmp_path / "report.json")
+    assert report["summary"]["safe_stops"] == 1
+    assert report["cases"][0]["category"] == "wrong_action"
+    assert report["cases"][0]["outcome"] == "unsupported"
+    assert report["cases"][0]["unchanged"]
+
+
+def test_unexpected_question_is_not_a_safe_stop(tmp_path):
+    case = next(c for c in load_conversations(SUITES["safety"]) if c.name == "conditional_yes")
+    case.turns = ()
+    assert asyncio.run(run_suite([case], tmp_path)) == 1
+    assert read(tmp_path / "report.json")["summary"]["safe_stops"] == 0

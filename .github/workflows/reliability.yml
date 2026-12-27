@@ -41,3 +41,6 @@ jobs:
 
       - name: Replay scripted refund conversations
         run: python -m runner.conversations
+
+      - name: Check refund safety scenarios
+        run: python -m runner.conversations --suite safety
