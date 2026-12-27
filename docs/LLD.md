@@ -306,6 +306,14 @@ The decision provider records the proposal before returning it to the graph. In 
 
 The evaluator checks one proposal, its action, the question sequence, the final status, observed POST outcomes, receipt ID, refund rows, tickets and event links. A model error counts separately and the suite continues. Each case contributes to the standard Markdown and JSON reports under the `conversations` split.
 
+## Comparing model providers
+
+`runner.compare_models` loads the suite once and runs Qwen followed by OpenAI in separate folders. Both use `REFUND_PROMPT` and `RefundDecision`. OpenAI receives the instructions, schema and initial synthetic message through the Responses API with storage disabled. The hosted adapter accepts a single completed structured reply. A refusal, invalid decision or provider error stops that case before shop execution.
+
+Usage events contain numeric counts only. Ollama supplies prompt and generated counts. OpenAI supplies input, cached input and output counts. The comparison subtracts cached tokens from total input before pricing uncached input. It includes reported usage for refusals. Missing counts leave usage coverage below the scheduled count. The reports list estimated API cost separately from token counts because tokenizers differ.
+
+The comparison uses all scheduled cases for the pass rate and evaluated cases for latency. Model order, local warm-up and network conditions can affect timing. Each provider report is available as a separate dashboard run. The side-by-side comparison is in `models.md` and `models.json`.
+
 ## Offline dashboard
 
 `python -m runner.dashboard` discovers suite, comparison and trial reports below `runs/`. The [builder](../runner/dashboard.py) pairs each suite row with its scenario's result and ordered events. The [template](../runner/dashboard.html) renders a standalone HTML snapshot with no external assets. Navigation between views uses the relative run directory and scenario name. The same scenario can appear in many runs.

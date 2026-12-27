@@ -94,11 +94,25 @@ def test_lookup_access_and_ambiguity(monkeypatch, tmp_path, order, question, ans
     assert answer in asyncio.run(lookup.execute(question, decision))
 
 
-def test_hosted_lookup_requires_one_completed_call(monkeypatch):
+def test_hosted_model_config(monkeypatch, tmp_path):
+    monkeypatch.setattr(lookup, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    assert lookup.openai_model() == "gpt-5-mini"
+    lookup.ENV_FILE.write_text("OPENAI_MODEL=gpt-4.1-mini\n", encoding="utf-8")
+    assert lookup.openai_model() == "gpt-4.1-mini"
+    monkeypatch.setenv("OPENAI_MODEL", "override")
+    assert lookup.openai_model() == "override"
+
+
+def test_hosted_lookup_requires_one_completed_call(monkeypatch, tmp_path):
+    monkeypatch.setattr(lookup, "ENV_FILE", tmp_path / ".env")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
         asyncio.run(lookup.decide("Which order?"))
+    lookup.ENV_FILE.write_text('OPENAI_API_KEY="file-test"\n', encoding="utf-8")
+    assert lookup.openai_key() == "file-test"
     monkeypatch.setenv("OPENAI_API_KEY", "offline-test")
+    assert lookup.openai_key() == "offline-test"
     call = {"type": "function_call", "name": "clarify", "arguments": "{}"}
     mock_provider(monkeypatch, {"status": "completed", "output": [call]})
     decision = asyncio.run(lookup.decide("Where is my order?"))

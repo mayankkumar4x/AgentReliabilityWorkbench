@@ -5,9 +5,11 @@ import asyncio
 import json
 import os
 import re
+from pathlib import Path
 from typing import Literal
 
 import httpx
+from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field
 
 from mock_api.main import app
@@ -77,17 +79,33 @@ EXAMPLES = {
 }
 
 
-async def decide(message: str) -> Decision:
-    key = os.getenv("OPENAI_API_KEY")
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def openai_key() -> str:
+    key = os.getenv("OPENAI_API_KEY") or dotenv_values(
+        ENV_FILE, encoding="utf-8-sig", interpolate=False
+    ).get("OPENAI_API_KEY")
     if not key:
-        raise ValueError("Set OPENAI_API_KEY in your terminal or run with --demo.")
+        raise ValueError("Set OPENAI_API_KEY in .env or your terminal, or run with --demo.")
+    return key
+
+
+def openai_model() -> str:
+    return os.getenv("OPENAI_MODEL") or dotenv_values(
+        ENV_FILE, encoding="utf-8-sig", interpolate=False
+    ).get("OPENAI_MODEL") or "gpt-5-mini"
+
+
+async def decide(message: str) -> Decision:
+    key = openai_key()
 
     async with httpx.AsyncClient(timeout=45) as client:
         response = await client.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {key}"},
             json={
-                "model": os.getenv("OPENAI_MODEL", "gpt-5-mini"),
+                "model": openai_model(),
                 "store": False,
                 "instructions": INSTRUCTIONS,
                 "input": message,

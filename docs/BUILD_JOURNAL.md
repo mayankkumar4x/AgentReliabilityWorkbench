@@ -93,6 +93,12 @@ We moved the manual refund exercises into [12 conversation fixtures](../scenario
 
 The first offline and live checks both passed 12/12. Both single-timeout cases recovered and no duplicate refund occurred. Four distinct opening messages recur under different conditions, so the result describes this workflow on a small development set. To investigate one conversation, follow the `corrected` link in the report and check that all three question events precede the write.
 
+### Compare providers on identical conversations
+
+We added a hosted decision adapter and reused the same graph, scripted replies and independent shop checks. The first instrumented local run passed 12/12 cases and recorded 2,404 prompt tokens and 351 generated tokens. Offline tests cover simulated hosted replies, refusals, cached input pricing and missing usage.
+
+We ran `python -m runner.compare_models --openai` and checked usage coverage in `models.md`. Both providers reported all 12 calls. Both workflows passed every case. GPT-4.1 mini recorded a lower median latency in this run. See the [results and sample limits](BENCHMARK.md#live-comparison-of-refund-conversations).
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.

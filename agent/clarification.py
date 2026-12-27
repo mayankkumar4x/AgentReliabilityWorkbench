@@ -75,8 +75,8 @@ def understand_request(state: RefundState) -> RefundState:
 DecisionProvider = Callable[[str], Awaitable[RefundDecision]]
 
 
-async def ask_qwen(message: str) -> RefundDecision:
-    return await ask_structured(message, REFUND_PROMPT, RefundDecision)
+async def ask_qwen(message: str, *, on_usage=None) -> RefundDecision:
+    return await ask_structured(message, REFUND_PROMPT, RefundDecision, on_usage=on_usage)
 
 
 async def interpret_request(state: RefundState, decide: DecisionProvider = ask_qwen) -> RefundState:

@@ -54,6 +54,21 @@ In a separate V2 experiment, the agent passed **30 of 36 trials**. All 12 messag
 
 The validator blocked all six incorrect proposals before a write. The evaluator still failed those trials because the customer needed a clarification. Across the comparisons and repeated trials, the evaluator observed zero duplicate refunds.
 
+## Live comparison of refund conversations
+
+Run `20261227T134744Z-497529e81c` used the same [12 conversation cases](../scenarios/conversations/refunds.json) for both models. Each model interpreted the opening message once per case. Python supplied the follow-up replies and verified the final shop state.
+
+| Model | Passed | Median | P95 | Input tokens | Output tokens | Estimated API fee |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen3 4B via Ollama | 12/12 | 2.55 s | 6.72 s | 2,404 | 351 | $0 |
+| GPT-4.1 mini | 12/12 | 1.37 s | 3.74 s | 3,085 | 219 | $0.0015844 |
+
+Both workflows recovered from 2/2 single timeouts with zero duplicate refunds. GPT-4.1 mini had 46% lower median end-to-end latency in this run. Both providers reported usage on all 12 calls. Local hardware and electricity costs are excluded.
+
+Only four distinct opening messages were tested. The remaining variation came from replies and shop conditions. At 12 observations, nearest-rank P95 is the slowest case. To compare language understanding, test fresh messages that neither prompt has been tuned on.
+
+To repeat this paid comparison, run `python -m runner.compare_models --openai` and open the printed `models.md`.
+
 ## Reproduce the live experiments
 
 Install Ollama, pull `qwen3:4b` and start the local service. From the repository root, run the following commands in PowerShell.

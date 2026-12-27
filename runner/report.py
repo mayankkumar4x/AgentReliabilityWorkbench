@@ -91,7 +91,10 @@ def rate(numerator, denominator):
     return f"{numerator}/{denominator} ({numerator / denominator:.1%})"
 
 
-def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *, local=False, prompt="v1") -> dict:
+def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *, local=False,
+                 prompt="v1", hosted_model=None) -> dict:
+    model = hosted_model or (MODEL if local else None)
+    mode = "openai" if hosted_model else "local" if local else "scripted"
     rows = [case_row(directory, case) for case in cases]
     counts = Counter(row["status"] for row in rows)
     scored = [row for row in rows if row["status"] in ("passed", "failed")]
@@ -100,8 +103,8 @@ def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *,
     recovered = sum(row["status"] == "passed" and row["outcome"] == "refunded"
                     for row in recoverable)
     summary = {
-        "mode": "local" if local else "scripted", "model": MODEL if local else None,
-        "prompt": prompt if local else None,
+        "mode": mode, "model": model,
+        "prompt": prompt if model else None,
         "split": cases[0].split,
         "scheduled": len(rows), "evaluated": len(scored), "passed": counts["passed"],
         "failed": counts["failed"], "errors": counts["error"], "incomplete": counts["incomplete"],
@@ -115,7 +118,7 @@ def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *,
     }
     latency = f"{summary['median_ms']} ms median, {summary['p95_ms']} ms p95" if scored else "N/A"
     lines = [
-        f"# Local shop evaluation with {MODEL} ({prompt})" if local else "# Scripted shop evaluation", "",
+        f"# Shop evaluation with {model} ({prompt})" if model else "# Scripted shop evaluation", "",
         f"Evaluated {len(scored)} of {len(rows)} scheduled cases in the {cases[0].split} suite. "
         f"Failed cases — {counts['failed']}. Execution errors — {counts['error']}. "
         f"Incomplete cases — {counts['incomplete']}.", "",
@@ -135,8 +138,8 @@ def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *,
                      f"{row.get('refunds', '-')} | {amount} | {row['category'] or '-'} | {row['detail']} |")
     lines.extend(["", "Each case allows at most one refund. A retry can return an existing receipt. "
                   "Two scheduled timeouts exhaust the retry budget and are excluded from recovery. "
-                  + ("Each case requests one fresh local decision. Repeated messages test different shop conditions."
-                     if local else "These trials use scripted decisions and do not measure model quality."), ""])
+                  + ("Each case requests one fresh model decision. Repeated messages test different shop conditions."
+                     if model else "These trials use scripted decisions and do not measure model quality."), ""])
     (directory / "report.md").write_text("\n".join(lines), encoding="utf-8")
     (directory / "report.json").write_text(
         json.dumps({"summary": summary, "cases": rows}, indent=2) + "\n", encoding="utf-8")

@@ -98,6 +98,20 @@ The offline suite supplies a scripted first decision and runs the same graph, co
 
 Open the printed `report.md` or regenerate the dashboard. In `corrected`, look for a missing amount, a second question after invalid input, confirmation and then a single write. In `both_lost`, the agent must report an unknown outcome even though SQLite contains one refund. Failed checks and execution errors produce a nonzero exit code. GitHub Actions runs the offline suite.
 
+## Compare Qwen and OpenAI
+
+With Ollama running and an OpenAI key configured, run the following command only when ready to incur API charges. The supplied suite sends 12 synthetic opening messages to OpenAI, one request per case. Check the fixtures before running on custom data.
+
+```powershell
+python -m runner.compare_models --openai
+```
+
+Set `OPENAI_MODEL=gpt-4.1-mini` in the root `.env` for the priced model. The runner uses the same key and model settings as hosted lookup. The terminal overrides the file. Keep `.env` out of Git.
+
+Read `models.md` in the printed run directory for the comparison, or use `models.json` for analysis. The `qwen` and `openai` subfolders contain per-provider reports and traces. Both runs use the same prompt, schema and 12 conversations with four distinct opening messages. A failed or incomplete case produces a nonzero exit code. Check usage coverage before interpreting token totals.
+
+The [GPT-4.1 mini pricing table](https://developers.openai.com/api/docs/models/gpt-4.1-mini) lists standard USD rates of $0.40 per million uncached input tokens, $0.10 per million cached input tokens and $1.60 per million output tokens. The estimate uses these fixed rates. Other model IDs or missing usage produce an unavailable estimate. Local inference has no API fee. Electricity and hardware costs are excluded.
+
 ## Run the scripted evaluation
 
 From the project root with dependencies installed:
@@ -218,7 +232,7 @@ The expected decisions are `get_order`, `clarify` and `unsupported`, respectivel
 
 ### Hosted model with OpenAI
 
-Use an OpenAI API key in your current PowerShell session. The following prompt hides your input. Hosted requests send the supplied message to OpenAI and may incur API charges. Use synthetic data.
+Hosted lookup reads `OPENAI_API_KEY` from the terminal first, then from the Git-ignored `.env` beside `requirements.txt`. If you already saved the key in that file, run only the Python commands below. Otherwise the PowerShell prompt hides your input. Hosted requests send the supplied message to OpenAI and may incur API charges. Use synthetic data.
 
 ```powershell
 $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
@@ -227,7 +241,7 @@ $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI
 Remove-Item Env:OPENAI_API_KEY
 ```
 
-The default model is `gpt-5-mini`. Set `OPENAI_MODEL` to change it to another model supporting strict function calls through the [Responses API](https://developers.openai.com/api/docs/guides/function-calling). Each invocation prints the decision and a reply. There is no conversation memory yet.
+The default model is `gpt-5-mini`. If your project lacks access, set `OPENAI_MODEL=gpt-4.1-mini` in the root `.env` or select another available model supporting strict function calls through the [Responses API](https://developers.openai.com/api/docs/guides/function-calling). Terminal settings take precedence. Each invocation prints the decision and a reply.
 
 ## Run the mock shop API
 

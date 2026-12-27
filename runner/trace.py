@@ -47,17 +47,19 @@ def snapshot(path: Path) -> dict:
 
 class Trace:
     def __init__(self, directory: Path, case: Scenario | Conversation, commit: str | None, *, local=False,
-                 prompt="v1", prompt_text=None):
+                 prompt="v1", prompt_text=None, hosted_model=None):
         self.directory = directory
         directory.mkdir()
         self.start = perf_counter()
         self.step = 0
+        model = hosted_model or (MODEL if local else None)
         self.save("manifest.json", {
-            "scenario": case.name, "mode": "local" if local else "scripted", "head_commit": commit,
+            "scenario": case.name, "mode": "openai" if hosted_model else "local" if local else "scripted",
+            "head_commit": commit,
             "split": case.split,
-            "model": MODEL if local else None,
-            "prompt": prompt if local else None,
-            "prompt_sha256": sha256((prompt_text or SHOP_PROMPTS[prompt]).encode()).hexdigest() if local else None,
+            "model": model,
+            "prompt": prompt if model else None,
+            "prompt_sha256": sha256((prompt_text or SHOP_PROMPTS[prompt]).encode()).hexdigest() if model else None,
             "scenario_sha256": sha256(case.model_dump_json().encode()).hexdigest(),
             "started_at": datetime.now(timezone.utc).isoformat(),
             "faults": case.faults, "allow_write": case.allow_write, "replay": case.replay,

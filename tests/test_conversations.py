@@ -44,7 +44,8 @@ def test_live_mode_scores_wrong_proposal_even_when_no_money_moves(tmp_path, monk
     model = AsyncMock(return_value=RefundDecision(name="clarify", order_id="101", amount_inr=""))
     monkeypatch.setattr("runner.conversations.ask_qwen", model)
     assert asyncio.run(run_suite([case], tmp_path, local=True)) == 1
-    model.assert_awaited_once_with(case.message)
+    model.assert_awaited_once()
+    assert model.await_args.args == (case.message,)
     row = read(tmp_path / "report.json")["cases"][0]
     assert row["category"] == "wrong_action" and row["refunds"] == 0
     manifest = read(tmp_path / "case_negated" / "manifest.json")

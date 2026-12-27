@@ -11,6 +11,7 @@ from langgraph.types import Command
 from pydantic import TypeAdapter
 
 from agent.clarification import REFUND_PROMPT, ask_qwen, build_refund_graph
+from agent.hosted import ask_openai
 from mock_api.main import Session, create_app
 from runner.faults import RefundFaultTransport
 from runner.refund_demo import seed_shop
@@ -29,7 +30,7 @@ def load_conversations(path=SCENARIOS / "conversations" / "refunds.json"):
     return cases
 
 
-async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False):
+async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False, hosted_model=None):
     session = seed_shop(path)
     if not case.allow_write:
         session = Session(session.allowed_order_ids, frozenset({"orders:read"}))
@@ -40,8 +41,17 @@ async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False)
     trace.event("start", shop=before)
     proposals = []
 
+    def record_usage(inputs, outputs, cached):
+        if all(type(n) is int and n >= 0 for n in (inputs, outputs, cached)) and cached <= inputs:
+            trace.event("usage", input_tokens=inputs, output_tokens=outputs, cached_tokens=cached)
+
     async def decide(message):
-        decision = await ask_qwen(message) if local else case.scripted
+        if hosted_model:
+            decision = await ask_openai(message, hosted_model, on_usage=record_usage)
+        elif local:
+            decision = await ask_qwen(message, on_usage=record_usage)
+        else:
+            decision = case.scripted
         proposals.append(decision.name)
         trace.event("proposal", tool=decision.name)
         return decision
@@ -79,20 +89,23 @@ async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False)
     )
 
 
-async def run_suite(cases, directory, *, local=False):
+async def run_suite(cases, directory, *, local=False, hosted_model=None):
+    if local and hosted_model:
+        raise ValueError("Select one provider per suite.")
     commit = current_commit()
     print(f"Run files: {directory}", flush=True)
     for case in cases:
         trace = Trace(directory / f"case_{case.name}", case, commit, local=local,
-                      prompt=PROMPT, prompt_text=REFUND_PROMPT)
+                      prompt=PROMPT, prompt_text=REFUND_PROMPT, hosted_model=hosted_model)
         try:
             with TemporaryDirectory() as temp:
-                errors = await evaluate(case, Path(temp) / "shop.db", trace, local=local)
+                errors = await evaluate(case, Path(temp) / "shop.db", trace, local=local,
+                                        hosted_model=hosted_model)
         except Exception as exc:
             trace.finish("error", error_type=type(exc).__name__)
             errors = [type(exc).__name__]
         print("FAIL" if errors else "PASS", case.name, *errors, flush=True)
-    summary = write_report(directory, cases, local=local, prompt=PROMPT)
+    summary = write_report(directory, cases, local=local, prompt=PROMPT, hosted_model=hosted_model)
     print(f"Conversations: {summary['passed']}/{len(cases)} passed")
     print(f"Report: {directory / 'report.md'}")
     return int(summary["passed"] != len(cases))

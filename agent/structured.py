@@ -55,7 +55,8 @@ async def decide_shop(message: str, version: str = "v1") -> ShopDecision:
     return await ask_structured(message, SHOP_PROMPTS[version], ShopDecision)
 
 
-async def ask_structured[T: BaseModel](message: str, instructions: str, schema: type[T]) -> T:
+async def ask_structured[T: BaseModel](message: str, instructions: str, schema: type[T], *,
+                                      on_usage=None) -> T:
     async with httpx.AsyncClient(timeout=120, trust_env=False) as ollama:
         response = await ollama.post(
             "http://127.0.0.1:11434/api/chat",
@@ -73,6 +74,8 @@ async def ask_structured[T: BaseModel](message: str, instructions: str, schema: 
         )
     response.raise_for_status()
     data = response.json()
+    if on_usage:
+        on_usage(data.get("prompt_eval_count"), data.get("eval_count"), 0)
     if not data.get("done") or data.get("done_reason") != "stop":
         raise ValueError("Incomplete Ollama decision. No write attempted.")
     return schema.model_validate_json(data["message"]["content"])
