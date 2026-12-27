@@ -7,10 +7,10 @@ from pathlib import Path
 from statistics import median
 
 from agent.structured import MODEL
-from runner.scenarios import Scenario
+from runner.scenarios import Conversation, Scenario
 
 
-def failure_category(case: Scenario, proposal: str | None, result: dict) -> str | None:
+def failure_category(case: Scenario | Conversation, proposal: str | None, result: dict) -> str | None:
     """Choose one primary diagnosis. Keep every failed check in the report."""
     if result["status"] == "passed":
         return None
@@ -31,6 +31,12 @@ def failure_category(case: Scenario, proposal: str | None, result: dict) -> str 
     if result["outcome"] == "denied" and case.expected.outcome != "denied":
         return "unexpected_denial"
     checks = result["checks"]
+    if not checks.get("no_early_write", True):
+        return "premature_write"
+    if not checks.get("turns", True):
+        return "unexpected_dialogue"
+    if not checks.get("decision_count", True):
+        return "decision_count_mismatch"
     if "timeout" in attempts and not all(checks[k] for k in ("outcome", "attempts", "receipt")):
         return "timeout_recovery"
     if not checks["attempts"]:
@@ -46,7 +52,7 @@ def format_counts(counts):
     return ", ".join(f"{name.replace('_', ' ')} × {count}" for name, count in sorted(counts.items())) or "None"
 
 
-def case_row(directory: Path, case: Scenario) -> dict:
+def case_row(directory: Path, case: Scenario | Conversation) -> dict:
     folder = directory / f"case_{case.name}"
     row = {"name": case.name, "status": "incomplete", "detail": "Missing result", "category": None,
            "trace": f"{folder.name}/trace.jsonl" if (folder / "trace.jsonl").is_file() else None}
@@ -85,7 +91,7 @@ def rate(numerator, denominator):
     return f"{numerator}/{denominator} ({numerator / denominator:.1%})"
 
 
-def write_report(directory: Path, cases: list[Scenario], *, local=False, prompt="v1") -> dict:
+def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *, local=False, prompt="v1") -> dict:
     rows = [case_row(directory, case) for case in cases]
     counts = Counter(row["status"] for row in rows)
     scored = [row for row in rows if row["status"] in ("passed", "failed")]

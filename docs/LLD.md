@@ -298,6 +298,14 @@ The [CLI](../runner/clarification_demo.py) assigns a fresh thread ID per convers
 
 `InMemorySaver` holds checkpoints for the life of the graph. A new process cannot resume them. Restarting the CLI creates a separate shop and operation.
 
+## Multi-turn evaluation
+
+The [conversation runner](../runner/conversations.py) validates the full JSON suite before creating a shop. Each case has an opening message, an offline proposal, expected action, ordered question types and customer replies, optional faults, permissions and expected shop results. Each gets a fresh SQLite database, graph and thread ID.
+
+The decision provider records the proposal before returning it to the graph. In live mode only the message reaches Qwen. The runner inspects each interrupt and resumes only if its type matches the next turn. A missing or extra question fails the case. At each pause the observer checks that no POST or shop change has occurred. The trace saves the question type and match result without customer text.
+
+The evaluator checks one proposal, its action, the question sequence, the final status, observed POST outcomes, receipt ID, refund rows, tickets and event links. A model error counts separately and the suite continues. Each case contributes to the standard Markdown and JSON reports under the `conversations` split.
+
 ## Offline dashboard
 
 `python -m runner.dashboard` discovers suite, comparison and trial reports below `runs/`. The [builder](../runner/dashboard.py) pairs each suite row with its scenario's result and ordered events. The [template](../runner/dashboard.html) renders a standalone HTML snapshot with no external assets. Navigation between views uses the relative run directory and scenario name. The same scenario can appear in many runs.

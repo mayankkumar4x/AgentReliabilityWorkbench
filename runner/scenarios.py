@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from agent.refund import AMOUNT
+from agent.refund import AMOUNT, RefundDecision
 from runner.faults import TimeoutKind
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
@@ -44,6 +44,30 @@ class Scenario(BaseModel):
         if self.replay and self.proposal != "create_ticket":
             raise ValueError("Only tickets support replay")
         return self
+
+
+class ConversationExpected(Expected):
+    outcome: Literal["refunded", "unknown", "denied", "cancelled", "unsupported"]
+
+
+class Turn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    question: Literal["missing_amount", "invalid_amount", "confirm"]
+    reply: str
+
+
+class Conversation(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    name: str = Field(pattern=r"^[a-z0-9_]+$")
+    split: Literal["conversations"] = "conversations"
+    message: str = Field(min_length=1)
+    scripted: RefundDecision
+    proposal: Literal["issue_refund", "clarify", "unsupported"]
+    turns: tuple[Turn, ...] = Field(max_length=8)
+    faults: tuple[TimeoutKind, ...] = Field(default=(), max_length=2)
+    allow_write: bool = True
+    replay: Literal[False] = False
+    expected: ConversationExpected
 
 
 def load_cases(directory: Path = SCENARIOS) -> list[Scenario]:

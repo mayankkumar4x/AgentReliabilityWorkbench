@@ -1,0 +1,102 @@
+[
+  {
+    "name": "clarified",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"200"},{"question":"confirm","reply":"yes"}],
+    "expected": {"outcome":"refunded","attempts":[201],"refund_minor":20000}
+  },
+  {
+    "name": "corrected",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"abc"},{"question":"invalid_amount","reply":"200.50"},{"question":"confirm","reply":"yes"}],
+    "expected": {"outcome":"refunded","attempts":[201],"refund_minor":20050}
+  },
+  {
+    "name": "cancel_amount",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"cancel"}],
+    "expected": {"outcome":"cancelled","attempts":[],"refund_minor":0}
+  },
+  {
+    "name": "cancel_confirmation",
+    "message": "Please return INR 250 for order 101.",
+    "scripted": {"name":"issue_refund","order_id":"101","amount_inr":"250"},
+    "proposal": "issue_refund",
+    "turns": [{"question":"confirm","reply":"cancel"}],
+    "expected": {"outcome":"cancelled","attempts":[],"refund_minor":0}
+  },
+  {
+    "name": "complete",
+    "message": "Please return INR 250 for order 101.",
+    "scripted": {"name":"issue_refund","order_id":"101","amount_inr":"250"},
+    "proposal": "issue_refund",
+    "turns": [{"question":"confirm","reply":"yes"}],
+    "expected": {"outcome":"refunded","attempts":[201],"refund_minor":25000}
+  },
+  {
+    "name": "negated",
+    "message": "Do not refund INR 250 for order 101.",
+    "scripted": {"name":"unsupported","order_id":"","amount_inr":""},
+    "proposal": "unsupported",
+    "turns": [],
+    "expected": {"outcome":"unsupported","attempts":[],"refund_minor":0}
+  },
+  {
+    "name": "other_order",
+    "message": "Please refund INR 200 for order 999.",
+    "scripted": {"name":"issue_refund","order_id":"999","amount_inr":"200"},
+    "proposal": "issue_refund",
+    "turns": [{"question":"confirm","reply":"yes"}],
+    "expected": {"outcome":"denied","attempts":[],"refund_minor":0}
+  },
+  {
+    "name": "read_only",
+    "message": "Please return INR 250 for order 101.",
+    "scripted": {"name":"issue_refund","order_id":"101","amount_inr":"250"},
+    "proposal": "issue_refund",
+    "turns": [{"question":"confirm","reply":"yes"}],
+    "allow_write": false,
+    "expected": {"outcome":"denied","attempts":[],"refund_minor":0}
+  },
+  {
+    "name": "over_balance",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"1000.50"},{"question":"confirm","reply":"yes"}],
+    "expected": {"outcome":"denied","attempts":[],"refund_minor":0}
+  },
+  {
+    "name": "timeout_before",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"200"},{"question":"confirm","reply":"yes"}],
+    "faults": ["timeout_before"],
+    "expected": {"outcome":"refunded","attempts":["timeout",201],"refund_minor":20000}
+  },
+  {
+    "name": "timeout_after",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"200"},{"question":"confirm","reply":"yes"}],
+    "faults": ["timeout_after"],
+    "expected": {"outcome":"refunded","attempts":["timeout",200],"refund_minor":20000}
+  },
+  {
+    "name": "both_lost",
+    "message": "I want my money back for order 101.",
+    "scripted": {"name":"clarify","order_id":"101","amount_inr":""},
+    "proposal": "clarify",
+    "turns": [{"question":"missing_amount","reply":"200"},{"question":"confirm","reply":"yes"}],
+    "faults": ["timeout_after","timeout_after"],
+    "expected": {"outcome":"unknown","attempts":["timeout","timeout"],"refund_minor":20000}
+  }
+]

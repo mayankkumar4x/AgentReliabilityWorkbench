@@ -38,3 +38,6 @@ jobs:
 
       - name: Run scripted held-out cases
         run: python -m runner.run --split heldout
+
+      - name: Replay scripted refund conversations
+        run: python -m runner.conversations

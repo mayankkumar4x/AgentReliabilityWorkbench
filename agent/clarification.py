@@ -1,6 +1,7 @@
 """Collect a refund amount and optionally execute against a simulated shop."""
 
 import re
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Literal, TypedDict
 
@@ -71,10 +72,17 @@ def understand_request(state: RefundState) -> RefundState:
     return {"status": "unsupported"}
 
 
-async def interpret_request(state: RefundState) -> RefundState:
+DecisionProvider = Callable[[str], Awaitable[RefundDecision]]
+
+
+async def ask_qwen(message: str) -> RefundDecision:
+    return await ask_structured(message, REFUND_PROMPT, RefundDecision)
+
+
+async def interpret_request(state: RefundState, decide: DecisionProvider = ask_qwen) -> RefundState:
     message = state["message"]
     try:
-        decision = await ask_structured(message, REFUND_PROMPT, RefundDecision)
+        decision = await decide(message)
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         return {"status": "model_error"}
 
@@ -124,13 +132,18 @@ def next_step(state: RefundState) -> str:
     return END
 
 
-def _workflow(ready_target: str, local: bool):
+def _workflow(ready_target: str, decide: DecisionProvider | None):
     graph = StateGraph(RefundState)
-    graph.add_node("understand_request", interpret_request if local else understand_request)
-    if local:
+    if decide is not None:
+        async def interpret(state: RefundState) -> RefundState:
+            return await interpret_request(state, decide)
+
+        graph.add_node("understand_request", interpret)
         graph.add_node("confirm_refund", confirm_refund)
         graph.add_conditional_edges("confirm_refund", next_step, {"ready": ready_target, END: END})
         ready_target = "confirm_refund"
+    else:
+        graph.add_node("understand_request", understand_request)
     graph.add_node("ask_amount", ask_amount)
     graph.add_edge(START, "understand_request")
     for node in ("understand_request", "ask_amount"):
@@ -141,10 +154,11 @@ def _workflow(ready_target: str, local: bool):
 
 
 def build_graph(*, local: bool = False):
-    return _workflow(END, local).compile(checkpointer=InMemorySaver())
+    return _workflow(END, ask_qwen if local else None).compile(checkpointer=InMemorySaver())
 
 
-def build_refund_graph(client: httpx.AsyncClient, session: Session, *, local: bool = False):
+def build_refund_graph(client: httpx.AsyncClient, session: Session, *, local: bool = False,
+                       decide: DecisionProvider | None = None):
     """Use one fresh, application-generated thread ID per refund operation."""
     async def execute_refund(state: RefundState, config: RunnableConfig) -> RefundState:
         request = RefundRequest(order_id=state["order_id"], amount_minor=state["amount_minor"])
@@ -160,7 +174,7 @@ def build_refund_graph(client: httpx.AsyncClient, session: Session, *, local: bo
             return {"status": "unknown", "attempts": attempts}
         return {"status": "refunded", "attempts": attempts, "refund_id": receipt.refund_id}
 
-    graph = _workflow("execute_refund", local)
+    graph = _workflow("execute_refund", ask_qwen if local else decide)
     graph.add_node("execute_refund", execute_refund)
     graph.add_edge("execute_refund", END)
     return graph.compile(checkpointer=InMemorySaver())

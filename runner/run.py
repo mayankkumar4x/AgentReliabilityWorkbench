@@ -89,6 +89,10 @@ async def evaluate(case: Scenario, path: Path, trace: Trace | None = None, *,
         else:
             outcome, receipt_id = await execute(client, request, case.replay, attempts)
 
+    return score_shop(case, path, outcome, receipt_id, attempts, trace, before if trace else None)
+
+
+def score_shop(case, path, outcome, receipt_id, attempts, trace, before, **extra_checks):
     if trace:
         trace.event("decision", outcome=outcome, receipt_id=receipt_id)
     # Inspect every row independently. The first ID in each fresh table is 1.
@@ -101,6 +105,7 @@ async def evaluate(case: Scenario, path: Path, trace: Trace | None = None, *,
     if expected.reason:
         links.append((None, 1))
     checks = {
+        **extra_checks,
         "outcome": (outcome, expected.outcome),
         "attempts": (tuple(attempts), expected.attempts),
         "receipt": (receipt_id, 1 if expected.outcome in ("ticket_created", "refunded") else None),

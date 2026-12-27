@@ -14,7 +14,7 @@ import httpx
 from agent.structured import MODEL, SHOP_PROMPTS
 from mock_api.db import connect
 from runner.faults import RefundFaultTransport
-from runner.scenarios import Scenario
+from runner.scenarios import Conversation, Scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +46,8 @@ def snapshot(path: Path) -> dict:
 
 
 class Trace:
-    def __init__(self, directory: Path, case: Scenario, commit: str | None, *, local=False, prompt="v1"):
+    def __init__(self, directory: Path, case: Scenario | Conversation, commit: str | None, *, local=False,
+                 prompt="v1", prompt_text=None):
         self.directory = directory
         directory.mkdir()
         self.start = perf_counter()
@@ -56,7 +57,7 @@ class Trace:
             "split": case.split,
             "model": MODEL if local else None,
             "prompt": prompt if local else None,
-            "prompt_sha256": sha256(SHOP_PROMPTS[prompt].encode()).hexdigest() if local else None,
+            "prompt_sha256": sha256((prompt_text or SHOP_PROMPTS[prompt]).encode()).hexdigest() if local else None,
             "scenario_sha256": sha256(case.model_dump_json().encode()).hexdigest(),
             "started_at": datetime.now(timezone.utc).isoformat(),
             "faults": case.faults, "allow_write": case.allow_write, "replay": case.replay,
@@ -84,6 +85,7 @@ class TracedTransport(httpx.AsyncBaseTransport):
     def __init__(self, inner: RefundFaultTransport, trace: Trace, path: Path):
         self.inner, self.trace, self.path = inner, trace, path
         self.writes = 0
+        self.attempts = []
 
     async def handle_async_request(self, request):
         write = request.method == "POST"
@@ -99,6 +101,8 @@ class TracedTransport(httpx.AsyncBaseTransport):
             outcome = "timeout"
             raise
         finally:
+            if write:
+                self.attempts.append(outcome)
             duration = round((perf_counter() - start) * 1000, 3)
             fault = self.inner.schedule.get(self.writes) if request.url.path == "/refunds" else None
             self.trace.event("write" if write else "lookup", attempt=self.writes if write else 1,

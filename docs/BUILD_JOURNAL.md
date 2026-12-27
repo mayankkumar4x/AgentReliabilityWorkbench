@@ -87,6 +87,12 @@ Run `python -m runner.clarification_demo --local --execute "I want my money back
 
 Numeric checks cannot establish intent on their own. The customer sees the order and amount together before confirming. Offline tests simulate incorrect proposals, cancellation, lost receipts and unavailable inference. The live example verifies integration. Measuring model accuracy still requires a separate multi-turn benchmark.
 
+### Automate multi-turn evaluation
+
+We moved the manual refund exercises into [12 conversation fixtures](../scenarios/conversations/refunds.json). Run `python -m runner.conversations` for the offline check and add `--local` to evaluate Qwen. The runner supplies replies only at the expected prompts. Each case starts with a fresh shop. The evaluator compares the actual HTTP attempts, receipt and committed shop rows with the fixture.
+
+The first offline and live checks both passed 12/12. Both single-timeout cases recovered and no duplicate refund occurred. Four distinct opening messages recur under different conditions, so the result describes this workflow on a small development set. To investigate one conversation, follow the `corrected` link in the report and check that all three question events precede the write.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.

@@ -86,6 +86,18 @@ Enter `200` when asked for an amount. Check the order and amount before typing `
 
 Use one labelled order number, such as `order 101`. If including an amount upfront, use a prefix such as `INR 200`. Python rejects mismatched or extra numbers. Only the opening message goes to Ollama. Follow-up replies and retries stay in Python.
 
+## Benchmark multi-turn refunds
+
+Run all 12 [conversation cases](scenarios/conversations/refunds.json) without typing replies.
+
+```powershell
+python -m runner.conversations
+```
+
+The offline suite supplies a scripted first decision and runs the same graph, confirmation, authorization and shop code as the interactive demo. Add `--local` to ask Qwen for the opening decision in every case. Customer replies stay scripted in both modes. Only the opening message goes to Qwen.
+
+Open the printed `report.md` or regenerate the dashboard. In `corrected`, look for a missing amount, a second question after invalid input, confirmation and then a single write. In `both_lost`, the agent must report an unknown outcome even though SQLite contains one refund. Failed checks and execution errors produce a nonzero exit code. GitHub Actions runs the offline suite.
+
 ## Run the scripted evaluation
 
 From the project root with dependencies installed:
