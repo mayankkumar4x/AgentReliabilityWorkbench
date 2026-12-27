@@ -97,15 +97,22 @@ async def validate_refund(
     if not match or match["order"] != args.order_id or Decimal(match["amount"].replace(",", "")) != amount:
         raise ValueError("Cannot confirm the command. Specify one INR amount and one order number.")
     request = RefundRequest(order_id=args.order_id, amount_minor=int(amount * 100))
-    if args.order_id not in session.allowed_order_ids or not {
+    return await authorize_refund(request, client, session)
+
+
+async def authorize_refund(
+    request: RefundRequest, client: httpx.AsyncClient, session: Session
+) -> RefundRequest:
+    """Check shop policy after the caller has established the customer's intent."""
+    if request.order_id not in session.allowed_order_ids or not {
         "orders:read", "refunds:write"
     }.issubset(session.capabilities):
         raise PermissionError("Order access denied.")
 
-    response = await client.get(f"/orders/{args.order_id}")
+    response = await client.get(f"/orders/{request.order_id}")
     response.raise_for_status()
     order = OrderDetails.model_validate_json(response.content)
-    if order.order_id != args.order_id or order.currency != "INR" or order.status != "paid":
+    if order.order_id != request.order_id or order.currency != "INR" or order.status != "paid":
         raise ValueError("Expected a matching paid INR order.")
     if request.amount_minor > order.remaining_minor:
         raise ValueError("Refund exceeds the remaining balance.")

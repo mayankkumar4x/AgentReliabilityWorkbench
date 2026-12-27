@@ -69,6 +69,24 @@ For an interview, select the held-out comparison. Follow V2's failed proposal fo
 
 The first local browser check covered 27 saved reports, including multiple reports from the same experiment. The automated suite passed 79 tests. These counts describe the initial dashboard verification.
 
+### 9. Collect missing information across turns
+
+The repeated `no_amount` failures showed where asking a question would help. We first isolated the conversation logic from inference. Run `python -m runner.clarification_demo` in the activated environment. Enter an invalid amount, then `200`. The workflow should ask again and remember order 101, ending at INR 200.00.
+
+The [graph](../agent/clarification.py) uses two nodes, conditional edges and a checkpoint to resume the interrupted question. An [isolation test](../tests/test_clarification.py) starts two orders and answers them in reverse order. This stage verifies conversation state only. A fresh model evaluation is still needed to measure any improvement.
+
+### Connect clarification to the simulated refund API
+
+Run `python -m runner.clarification_demo --execute --fault timeout_after` and enter `200`. The graph keeps the question separate from the write because LangGraph restarts the interrupted node on resume. The execution node reuses the existing permission and balance checks. The first POST commits, its receipt disappears, and the retry uses the same key. Verify one refund and one event in the shop output.
+
+The tests also hide both receipts. The graph reports an unknown outcome even though SQLite contains one refund. Only the observer can see that row. This exercise tests the workflow independently of Qwen.
+
+### Interpret a conversational refund request with Qwen
+
+Run `python -m runner.clarification_demo --local --execute "I want my money back for order 101."`. In a live check, Qwen proposed `clarify`. After replies of `200` and `yes`, the shop returned 201 and recorded one refund and one event. The graph calls Qwen once and stores the validated order while waiting for replies.
+
+Numeric checks cannot establish intent on their own. The customer sees the order and amount together before confirming. Offline tests simulate incorrect proposals, cancellation, lost receipts and unavailable inference. The live example verifies integration. Measuring model accuracy still requires a separate multi-turn benchmark.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.
@@ -127,7 +145,7 @@ Local run IDs for the development comparison, held-out comparison and repeated t
 “Qwen selected an action and extracted arguments. Python checked the request, permissions and balance, executed the write and handled retries. The evaluator independently scored the outcome against predefined expectations and the actual shop records.”
 
 **What would you improve next?**  
-“I would test a clarification flow that collects missing information before allowing a write. I would use new requests to check whether that change helps without causing extra refunds or tickets.”
+“I added a clarification flow that collects a missing refund amount and asks for confirmation. I would evaluate it on fresh conversations to measure how often it completes valid requests and avoids unwanted refunds.”
 
 ### Résumé bullets
 

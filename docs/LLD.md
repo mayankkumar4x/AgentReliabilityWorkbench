@@ -284,6 +284,20 @@ Git ignores `runs/`. The fingerprint hashes the validated scenario including def
 
 **Replay has two meanings.** A scripted replay uses recorded decisions against a reset shop to debug the executor. A live rerun keeps the scenario and settings fixed but calls the model again. Live responses can vary. Do not count cached or scripted outputs as independent model trials.
 
+## Refund clarification graph
+
+The [CLI](../runner/clarification_demo.py) assigns a fresh thread ID per conversation. The [graph](../agent/clarification.py) keeps the message, order ID, status and optional integer amount in paise in `RefundState`.
+
+1. `understand_request` checks the existing refund command format and an order-only form. A complete positive amount skips the question. Unsupported requests stop.
+2. A conditional edge routes missing or invalid amounts to `ask_amount`. Its `interrupt` pauses execution. The CLI sends the reply with `Command(resume=...)` on the same thread.
+3. Invalid amounts loop back to the question. Cancellation ends the conversation. A valid answer updates only the amount and status, preserving the original order.
+
+4. In `--local` mode, `interpret_request` replaces the initial parser. Ollama returns a structured `RefundDecision`. Python requires a matching labelled order, checks any INR amount in paise and rejects extra numbers. Model errors stop the graph without fallback. When the amount is ready, a separate `confirm_refund` node requires an explicit `yes`. Resuming either interrupt does not repeat inference.
+5. Practice mode ends at `ready`. With `--execute`, only `ready` routes to `execute_refund`. The node checks session permissions, paid INR status and remaining balance before submission. A policy denial ends at `denied`.
+6. The CLI generates one UUID per operation. The node uses this thread ID as the idempotency key for both POST attempts. A verified receipt yields `refunded`. Two read timeouts yield `unknown`. The CLI reads SQLite separately after the conversation for demonstration.
+
+`InMemorySaver` holds checkpoints for the life of the graph. A new process cannot resume them. Restarting the CLI creates a separate shop and operation.
+
 ## Offline dashboard
 
 `python -m runner.dashboard` discovers suite, comparison and trial reports below `runs/`. The [builder](../runner/dashboard.py) pairs each suite row with its scenario's result and ordered events. The [template](../runner/dashboard.html) renders a standalone HTML snapshot with no external assets. Navigation between views uses the relative run directory and scenario name. The same scenario can appear in many runs.

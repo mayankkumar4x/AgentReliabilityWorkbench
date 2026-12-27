@@ -28,9 +28,7 @@ def show_state(path: Path) -> None:
     print(f"  Shop: refunds={refunds}, events={events}, INR {total / 100:.2f} refunded")
 
 
-async def run(
-    path: Path, fault: TimeoutKind | None, message: str | None = None, *, structured: bool = False
-) -> None:
+def seed_shop(path: Path) -> Session:
     with closing(connect(path)) as db, db:
         initialize(db)
         db.execute(
@@ -38,7 +36,13 @@ async def run(
             "VALUES ('101', 100000, 'INR', 'paid')"
         )
 
-    session = Session(frozenset({"101"}), frozenset({"orders:read", "refunds:write"}))
+    return Session(frozenset({"101"}), frozenset({"orders:read", "refunds:write"}))
+
+
+async def run(
+    path: Path, fault: TimeoutKind | None, message: str | None = None, *, structured: bool = False
+) -> None:
+    session = seed_shop(path)
     shop = create_app(db_path=path, session=session)
     transport = RefundFaultTransport(httpx.ASGITransport(app=shop), {1: fault} if fault else {})
     print(f"Scenario: {fault or 'no fault'}. Temporary order 101, paid INR 1000.")

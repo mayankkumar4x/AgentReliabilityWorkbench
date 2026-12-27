@@ -56,6 +56,36 @@ python3.14 -m venv .venv
 
 In VS Code, use **Python: Select Interpreter** to select `.venv\Scripts\python.exe`.
 
+## Practice a multi-turn refund request
+
+Run the [offline LangGraph demo](runner/clarification_demo.py) from PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -m runner.clarification_demo
+```
+
+The demo starts with “Refund order 101.” Enter `200` to see the remembered order and amount, or `cancel` to stop. A malformed amount triggers another question. To skip the question, pass a complete command such as `"Refund INR 200 for order 101."` as the final argument.
+
+By default the demo stops before authorization. To submit a simulated refund and lose the first receipt, run
+
+```powershell
+python -m runner.clarification_demo --execute --fault timeout_after
+```
+
+Enter `200`. Expect `timeout -> 200` and one refund. The shop already recorded the refund when the first response disappeared. The retry retrieves the original receipt. Omit `--fault timeout_after` to see a normal `201`. Each execution uses a fresh temporary shop with a paid INR 1,000 order. No real money moves.
+
+### Interpret the first message with local Qwen
+
+With Ollama running and `qwen3:4b` installed, try
+
+```powershell
+python -m runner.clarification_demo --local --execute "I want my money back for order 101."
+```
+
+Enter `200` when asked for an amount. Check the order and amount before typing `yes`. Any other confirmation reply cancels. Omit `--execute` for practice. Without `--local` the demo uses the original deterministic parser.
+
+Use one labelled order number, such as `order 101`. If including an amount upfront, use a prefix such as `INR 200`. Python rejects mismatched or extra numbers. Only the opening message goes to Ollama. Follow-up replies and retries stay in Python.
+
 ## Run the scripted evaluation
 
 From the project root with dependencies installed:
