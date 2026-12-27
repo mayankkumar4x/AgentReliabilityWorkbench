@@ -59,7 +59,7 @@ class Turn(BaseModel):
 class Conversation(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(pattern=r"^[a-z0-9_]+$")
-    split: Literal["conversations", "safety"] = "conversations"
+    split: Literal["conversations", "safety", "fresh"] = "conversations"
     message: str = Field(min_length=1)
     scripted: RefundDecision
     proposal: Literal["issue_refund", "clarify", "unsupported"]

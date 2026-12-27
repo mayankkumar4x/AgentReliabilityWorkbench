@@ -36,7 +36,7 @@ def trial_pairs(directory: Path, cases, trial: int, suffix: Path) -> list[dict]:
     return pairs
 
 
-def compare(directory: Path, cases, trials=1) -> dict:
+def compare(directory: Path, cases, trials=1, *, model=MODEL) -> dict:
     pairs = []
     for trial in range(1, trials + 1):
         suffix = Path(f"trial_{trial:03d}") if trials > 1 else Path()
@@ -44,14 +44,14 @@ def compare(directory: Path, cases, trials=1) -> dict:
     scored = [p for p in pairs if p["change"] != "unavailable"]
     counts = {v: sum(p[v]["status"] == "passed" for p in scored) for v in ("v1", "v2")}
     delta = 100 * (counts["v2"] - counts["v1"]) / len(scored) if scored else None
-    result = {"model": MODEL, "split": cases[0].split, "paired": len(scored), "scheduled": len(pairs),
+    result = {"model": model, "split": cases[0].split, "paired": len(scored), "scheduled": len(pairs),
               "trials": trials,
               "distinct_messages": len({c.message for c in cases}), "passed": counts,
               "delta_percentage_points": delta, "cases": pairs}
     change_text = f"{delta:+.1f} percentage points" if scored else "N/A"
     report_name = "trials.md" if trials > 1 else "report.md"
     lines = [
-        f"# Prompt comparison for {MODEL} ({cases[0].split})", "",
+        f"# Prompt comparison for {model} ({cases[0].split})", "",
         f"Paired results for {len(scored)}/{len(pairs)} scheduled pairs. "
         f"The suite contains {result['distinct_messages']} distinct messages.", "",
         f"- [V1](v1/{report_name}) — {rate(counts['v1'], len(scored))}",

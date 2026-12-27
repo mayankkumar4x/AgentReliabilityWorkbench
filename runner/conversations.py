@@ -10,7 +10,7 @@ import httpx
 from langgraph.types import Command
 from pydantic import TypeAdapter
 
-from agent.clarification import REFUND_PROMPT, ask_qwen, build_refund_graph
+from agent.clarification import REFUND_PROMPTS, ask_qwen, build_refund_graph
 from agent.hosted import ask_openai
 from mock_api.main import Session, create_app
 from runner.faults import RefundFaultTransport
@@ -21,18 +21,19 @@ from runner.scenarios import SCENARIOS, Conversation
 from runner.trace import Trace, TracedTransport, current_commit, new_run, snapshot
 
 PROMPT = "refund-clarification"
-SUITES = {name: SCENARIOS / "conversations" / f"{name}.json" for name in ("refunds", "safety")}
+SUITES = {name: SCENARIOS / "conversations" / f"{name}.json" for name in ("refunds", "safety", "fresh")}
 
 
 def load_conversations(path=SUITES["refunds"]):
     cases = TypeAdapter(list[Conversation]).validate_json(path.read_bytes())
     if not cases or len({case.name for case in cases}) != len(cases):
         raise ValueError("Provide at least one conversation and unique names.")
-    split = "safety" if path.resolve() == SUITES["safety"].resolve() else "conversations"
+    split = next((name for name in ("safety", "fresh") if path.resolve() == SUITES[name].resolve()),
+                 "conversations")
     return [case.model_copy(update={"split": split}) for case in cases]
 
 
-async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False, hosted_model=None):
+async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False, hosted_model=None, version="v1"):
     session = seed_shop(path)
     if not case.allow_write:
         session = Session(session.allowed_order_ids, frozenset({"orders:read"}))
@@ -49,9 +50,9 @@ async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False,
 
     async def decide(message):
         if hosted_model:
-            decision = await ask_openai(message, hosted_model, on_usage=record_usage)
+            decision = await ask_openai(message, hosted_model, on_usage=record_usage, version=version)
         elif local:
-            decision = await ask_qwen(message, on_usage=record_usage)
+            decision = await ask_qwen(message, on_usage=record_usage, version=version)
         else:
             decision = case.scripted
         proposals.append(decision.name)
@@ -91,23 +92,25 @@ async def evaluate(case: Conversation, path: Path, trace: Trace, *, local=False,
     )
 
 
-async def run_suite(cases, directory, *, local=False, hosted_model=None):
+async def run_suite(cases, directory, *, local=False, hosted_model=None, version="v1"):
     if local and hosted_model:
         raise ValueError("Select one provider per suite.")
+    prompt_text = REFUND_PROMPTS[version]
+    label = f"{PROMPT}-{version}"
     commit = current_commit()
     print(f"Run files: {directory}", flush=True)
     for case in cases:
         trace = Trace(directory / f"case_{case.name}", case, commit, local=local,
-                      prompt=PROMPT, prompt_text=REFUND_PROMPT, hosted_model=hosted_model)
+                      prompt=label, prompt_text=prompt_text, hosted_model=hosted_model)
         try:
             with TemporaryDirectory() as temp:
                 errors = await evaluate(case, Path(temp) / "shop.db", trace, local=local,
-                                        hosted_model=hosted_model)
+                                        hosted_model=hosted_model, version=version)
         except Exception as exc:
             trace.finish("error", error_type=type(exc).__name__)
             errors = [type(exc).__name__]
         print("FAIL" if errors else "PASS", case.name, *errors, flush=True)
-    summary = write_report(directory, cases, local=local, prompt=PROMPT, hosted_model=hosted_model)
+    summary = write_report(directory, cases, local=local, prompt=label, hosted_model=hosted_model)
     print(f"Conversations: {summary['passed']}/{len(cases)} passed")
     print(f"Report: {directory / 'report.md'}")
     return int(summary["passed"] != len(cases))
@@ -117,5 +120,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="Ask local Qwen for each initial decision")
     parser.add_argument("--suite", choices=SUITES, default="refunds")
+    parser.add_argument("--prompt", choices=REFUND_PROMPTS, default="v1")
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(run_suite(load_conversations(SUITES[args.suite]), new_run(), local=args.local)))
+    if not args.local and args.prompt != "v1":
+        parser.error("--prompt v2 requires --local")
+    raise SystemExit(asyncio.run(run_suite(load_conversations(SUITES[args.suite]), new_run(),
+                                           local=args.local, version=args.prompt)))

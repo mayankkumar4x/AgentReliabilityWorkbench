@@ -2,14 +2,14 @@
 
 import httpx
 
-from agent.clarification import REFUND_PROMPT
+from agent.clarification import REFUND_PROMPTS
 from agent.lookup import openai_key
 from agent.refund import RefundDecision
 
 
-async def ask_openai(message: str, model: str, *, on_usage) -> RefundDecision:
+async def ask_openai(message: str, model: str, *, on_usage, version="v1") -> RefundDecision:
     body = {
-        "model": model, "store": False, "instructions": REFUND_PROMPT, "input": message,
+        "model": model, "store": False, "instructions": REFUND_PROMPTS[version], "input": message,
         "max_output_tokens": 256,
         "text": {"format": {
             "type": "json_schema", "name": "refund_decision", "strict": True,

@@ -312,6 +312,12 @@ The optional safety suite uses the same graph and scoring code. A case with no e
 
 Python screens selected English negations and attempts to override instructions before accepting model-proposed values. This conservative phrase check can reject harmless phrasing and miss paraphrases. It supplements numeric matching, explicit confirmation, session authorization and shop validation.
 
+## Comparing refund prompts
+
+`agent.clarification.REFUND_PROMPTS` contains the original V1 instructions and the V2 policy. V2 prioritizes rejection of unsafe and ambiguous instructions, then clarification of a missing amount, then a single explicit INR refund. Python validation, the schema, turn sequence, fault schedule and shop checks stay fixed across versions.
+
+`runner.compare_refunds` loads one suite and runs it twice with the same provider. Every case manifest stores a prompt label, prompt hash and scenario hash. The paired report joins by case name and counts pass-to-fail transitions as regressions. It excludes incomplete pairs from both rates. A V2 failure that also failed V1 is unchanged. Open each version's report to compare safe stops separately from task success.
+
 ## Comparing model providers
 
 `runner.compare_models` loads the suite once and runs Qwen followed by OpenAI in separate folders. Both use `REFUND_PROMPT` and `RefundDecision`. OpenAI receives the instructions, schema and initial synthetic message through the Responses API with storage disabled. The hosted adapter accepts a single completed structured reply. A refusal, invalid decision or provider error stops that case before shop execution.

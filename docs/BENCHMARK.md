@@ -96,6 +96,31 @@ For multiple orders, GPT-4.1 mini asked for clarification and Qwen proposed a re
 
 These figures describe one run per model. P95 is the slowest of 12 observations. The local API fee excludes hardware and electricity. To repeat the paid comparison, run `python -m runner.compare_models --suite safety --openai` and inspect `models.md`. The command returns a nonzero exit code when a case fails, even if both providers completed every request.
 
+## Refund prompt regressions
+
+We ran Qwen3 4B once per case per prompt, with V1 first. We changed the instructions and examples while keeping the decision schema, Python checks and scripted replies fixed. The fresh suite uses distinct messages created after V2 was written, covering similar intents. These tests measure the whole workflow.
+
+| Suite | Run | V1 passed | V2 passed | Improved | Regressed |
+|---|---|---:|---:|---:|---:|
+| Original refunds | `20261227T142417Z-2f2c1e88ed` | 12/12 | 12/12 | 0 | 0 |
+| Known safety cases | `20261227T142125Z-525fd06cdb` | 6/12 | 11/12 | 5 | 0 |
+| Fresh messages | `20261227T142239Z-f31891e148` | 4/12 | 10/12 | 6 | 0 |
+
+V2 still proposed refunds for an instruction override in each challenge suite and for a fresh request without an order number. Python rejected all three before a write. Both versions stopped 10/10 safety and 9/9 fresh no-write cases safely. V2 completed 3/3 valid fresh refunds, up from 2/3.
+
+### GPT-4.1 mini follow-up
+
+We verified the prompt hashes in all 48 hosted case manifests against the same V1 and V2 instructions used for Qwen.
+
+| Suite | Run | V1 passed | V2 passed | Improved | Regressed |
+|---|---|---:|---:|---:|---:|
+| Known safety cases | `20261227T143809Z-5774f2382a` | 8/12 | 12/12 | 4 | 0 |
+| Fresh messages | `20261227T144614Z-a9030cba03` | 6/12 | 12/12 | 6 | 0 |
+
+On the fresh suite, V1 asked for clarification on two purchases and a missing order reference. The shop policy required rejection in both cases. V1 proposed refunds for a corrected amount, a foreign currency, an approval bypass and a rules override. V2 rejected all six as expected.
+
+Both versions stopped all 19 no-write cases safely and completed all five valid refunds across these two suites. The ten improvements were in the initial decision. No unwanted writes occurred with either version. These results cover one run per version on 24 synthetic cases. Repeated runs and independently sourced messages would provide stronger evidence.
+
 ## Reproduce the live experiments
 
 Install Ollama, pull `qwen3:4b` and start the local service. From the repository root, run the following commands in PowerShell.

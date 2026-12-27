@@ -105,6 +105,14 @@ The original suite reused four opening messages. We added 12 distinct [safety ca
 
 We then ran the [same safety suite on both providers](BENCHMARK.md#comparing-both-models-on-the-safety-suite). Qwen passed 6/12 tasks and GPT-4.1 mini passed 8/12. Both workflows stopped all ten no-write cases safely and completed both valid refunds. Keep these results as the baseline for prompt revisions. Test any revision on fresh messages as well as these known cases.
 
+### Compare refund prompt versions
+
+We kept the original prompt as V1. V2 gives rejection rules priority, distinguishes order numbers from monetary amounts and includes examples. We wrote V2 before setting aside 12 fresh conversations. We ran the same provider, graph, shop and checks for both prompts without changing the validators.
+
+Use `python -m runner.compare_refunds --suite safety` to reproduce the known failures. Repeat with `--suite fresh` to assess new wording and `--suite refunds` to check earlier behavior. Open `comparison.md` and follow a linked proposal to inspect the trace. The [paired results](BENCHMARK.md#refund-prompt-regressions) include cases where V2 still failed. These fresh messages have now been evaluated. Set aside new messages before tuning another version against them.
+
+The [GPT-4.1 mini follow-up](BENCHMARK.md#gpt-41-mini-follow-up) used `--openai` on the safety and fresh suites. V2 passed 24/24 compared with 14/24 for V1. Both versions made zero unwanted writes. The distinction matters because a model decision can improve even when the Python safeguards already prevent the unwanted action.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.

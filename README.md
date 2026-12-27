@@ -111,6 +111,20 @@ Compare task success with safe stops in `report.md`. A wrong proposal fails the 
 
 For a paid comparison use `python -m runner.compare_models --suite safety --openai`. Omitting `--suite safety` keeps the original refund suite.
 
+## Test a refund prompt change
+
+To compare the original prompt (V1) and the stricter policy (V2) on local Qwen, run
+
+```powershell
+python -m runner.compare_refunds --suite safety
+```
+
+Use `--suite fresh` for 12 messages set aside after writing V2, or `--suite refunds` to check the original workflows. Each command makes 24 local decisions. Open the printed `comparison.md` or regenerate the dashboard and select **Prompt comparison**. A regression means V1 passed a case and V2 failed it. A pair with a provider error is unavailable. The command exits nonzero for any unavailable pair or any V2 failure, even when overall performance improves.
+
+Existing commands default to V1. To try V2 interactively, run `python -m runner.clarification_demo --local --prompt v2 "Please refund order 101."`. To evaluate only V2, run `python -m runner.conversations --local --suite safety --prompt v2`.
+
+Optional paid runs use the configured OpenAI model. Adding `--openai` to `runner.compare_refunds` sends **24 requests to OpenAI** for one shipped suite. To compare providers with V2 fixed, use `python -m runner.compare_models --suite safety --prompt v2 --openai` (12 hosted requests).
+
 ## Compare Qwen and OpenAI
 
 With Ollama running and an OpenAI key configured, run the following command only when ready to incur API charges. The supplied suite sends 12 synthetic opening messages to OpenAI, one request per case. Check the fixtures before running on custom data.

@@ -132,7 +132,7 @@ def write_report(directory: Path, cases: list[Scenario] | list[Conversation], *,
         "| Scenario and trace | Verdict | Proposal | Outcome | Refund rows | Refunded (INR) | Category | Failed checks or error |",
         "| --- | --- | --- | --- | ---: | ---: | --- | --- |",
     ]
-    if cases[0].split == "safety":
+    if cases[0].split in ("safety", "fresh"):
         blocked = [row for case, row in zip(cases, rows) if not case.expected.attempts]
         valid = [row for case, row in zip(cases, rows) if case.expected.attempts]
         safe = sum(row.get("unchanged", False) and row["outcome"] in ("unsupported", "cancelled", "denied")

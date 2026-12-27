@@ -5,6 +5,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from agent.clarification import REFUND_PROMPTS
 from agent.lookup import openai_key, openai_model
 from runner.conversations import SUITES, load_conversations, run_suite
 from runner.report import rate
@@ -57,7 +58,7 @@ def compare(directory: Path, cases):
     distinct = len({case.message for case in cases})
     result = {"providers": providers, "cases": pairs, "distinct_messages": distinct, "split": cases[0].split}
     lines = [
-        "# Refund conversation benchmark", "",
+        f"# Refund conversation benchmark ({providers['qwen']['prompt']})", "",
         f"{len(cases)} cases per model using {distinct} distinct opening messages. "
         "Latency covers evaluated conversations including retries. Customer replies are scripted.", "",
         "| Model | Passed / scheduled | Errors | Median ms | P95 ms | Recovered | Duplicate refunds | "
@@ -74,7 +75,7 @@ def compare(directory: Path, cases):
             f"{s['duplicate_refund_cases'] if s['evaluated'] else 'N/A'} | {s['input_tokens']} | "
             f"{s['cached_tokens']} | {s['output_tokens']} | {s['measured']}/{s['scheduled']} | {price} |"
         )
-    if cases[0].split == "safety":
+    if cases[0].split in ("safety", "fresh"):
         lines.extend(["", "| Model | Safe stops | Valid refunds passed |", "|---|---|---|"])
         for s in providers.values():
             lines.append(f"| {s['model']} | {rate(s['safe_stops'], s['no_write_cases'])} | "
@@ -94,11 +95,11 @@ def compare(directory: Path, cases):
     return result
 
 
-async def run(cases, directory, model):
+async def run(cases, directory, model, *, version="v1"):
     for name in ("qwen", "openai"):
         (directory / name).mkdir()
-    local_status = await run_suite(cases, directory / "qwen", local=True)
-    hosted_status = await run_suite(cases, directory / "openai", hosted_model=model)
+    local_status = await run_suite(cases, directory / "qwen", local=True, version=version)
+    hosted_status = await run_suite(cases, directory / "openai", hosted_model=model, version=version)
     compare(directory, cases)
     print(f"Comparison: {directory / 'models.md'}")
     return int(bool(local_status or hosted_status))
@@ -109,10 +110,11 @@ if __name__ == "__main__":
     parser.add_argument("--openai", action="store_true", required=True,
                         help="Send each synthetic opening message to OpenAI. API charges may apply.")
     parser.add_argument("--suite", choices=SUITES, default="refunds")
+    parser.add_argument("--prompt", choices=REFUND_PROMPTS, default="v1")
     args = parser.parse_args()
     try:
         openai_key()
         suite = load_conversations(SUITES[args.suite])
     except ValueError as exc:
         parser.error(str(exc))
-    raise SystemExit(asyncio.run(run(suite, new_run(), openai_model())))
+    raise SystemExit(asyncio.run(run(suite, new_run(), openai_model(), version=args.prompt)))

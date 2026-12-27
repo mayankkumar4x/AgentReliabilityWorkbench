@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 from langgraph.types import Command
 
-from agent.clarification import build_graph, build_refund_graph
+from agent.clarification import REFUND_PROMPTS, build_graph, build_refund_graph
 from agent.structured import MODEL
 from mock_api.main import create_app
 from runner.faults import RefundFaultTransport, TimeoutKind
@@ -50,7 +50,7 @@ async def converse(graph, message: str) -> None:
         print("Unsupported request. Try 'Refund order 101.'")
 
 
-async def simulate(message: str, fault: TimeoutKind | None, *, local: bool = False) -> None:
+async def simulate(message: str, fault: TimeoutKind | None, *, local: bool = False, version="v1") -> None:
     with TemporaryDirectory() as directory:
         path = Path(directory) / "shop.db"
         session = seed_shop(path)
@@ -58,13 +58,13 @@ async def simulate(message: str, fault: TimeoutKind | None, *, local: bool = Fal
         transport = RefundFaultTransport(httpx.ASGITransport(app=shop), {1: fault} if fault else {})
         print("Temporary shop only. Order 101 paid INR 1000.00. No real money moves.")
         async with httpx.AsyncClient(transport=transport, base_url="http://shop") as client:
-            await converse(build_refund_graph(client, session, local=local), message)
+            await converse(build_refund_graph(client, session, local=local, version=version), message)
         show_state(path)
 
 
-def run(message: str, *, local: bool = False) -> None:
+def run(message: str, *, local: bool = False, version="v1") -> None:
     print("Offline practice only. No refund will be issued.")
-    asyncio.run(converse(build_graph(local=local), message))
+    asyncio.run(converse(build_graph(local=local, version=version), message))
 
 
 if __name__ == "__main__":
@@ -72,11 +72,14 @@ if __name__ == "__main__":
     parser.add_argument("message", nargs="?", default="Refund order 101.")
     parser.add_argument("--execute", action="store_true", help="Submit to a disposable shop")
     parser.add_argument("--local", action="store_true", help="Interpret the first message with local Qwen")
+    parser.add_argument("--prompt", choices=REFUND_PROMPTS, default="v1")
     parser.add_argument("--fault", choices=["timeout_before", "timeout_after"])
     args = parser.parse_args()
+    if not args.local and args.prompt != "v1":
+        parser.error("--prompt v2 requires --local")
     if args.execute:
-        asyncio.run(simulate(args.message, args.fault, local=args.local))
+        asyncio.run(simulate(args.message, args.fault, local=args.local, version=args.prompt))
     elif args.fault:
         parser.error("--fault requires --execute")
     else:
-        run(args.message, local=args.local)
+        run(args.message, local=args.local, version=args.prompt)

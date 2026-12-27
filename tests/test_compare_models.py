@@ -4,14 +4,15 @@ import json
 import httpx
 import pytest
 
-from agent.clarification import REFUND_PROMPT
+from agent.clarification import REFUND_PROMPTS
 from agent.refund import RefundDecision
 from runner.compare_models import run
 from runner.conversations import load_conversations
 
 
-@pytest.mark.parametrize("mode", ["ok", "refusal", "missing_usage", "unknown_rate"])
+@pytest.mark.parametrize("mode", ["ok", "refusal", "missing_usage", "unknown_rate", "v2"])
 def test_compare_models(tmp_path, monkeypatch, mode):
+    version = "v2" if mode == "v2" else "v1"
     case = next(c for c in load_conversations() if c.name == "corrected")
     seen = []
     monkeypatch.setenv("OPENAI_API_KEY", "offline-secret")
@@ -21,12 +22,13 @@ def test_compare_models(tmp_path, monkeypatch, mode):
         seen.append(request.url.host)
         text = case.scripted.model_dump_json()
         if request.url.host == "127.0.0.1":
+            assert body["messages"][0]["content"] == REFUND_PROMPTS[version]
             assert body["messages"][1]["content"] == case.message
             data = {"done": True, "done_reason": "stop", "message": {"content": text},
                     "prompt_eval_count": 120, "eval_count": 15}
         else:
             assert request.url.host == "api.openai.com"
-            assert body["input"] == case.message and body["instructions"] == REFUND_PROMPT
+            assert body["input"] == case.message and body["instructions"] == REFUND_PROMPTS[version]
             assert body["text"]["format"]["schema"] == RefundDecision.model_json_schema()
             assert body["store"] is False and "200.50" not in body["input"]
             part = {"type": "refusal"} if mode == "refusal" else {"type": "output_text", "text": text}
@@ -38,7 +40,7 @@ def test_compare_models(tmp_path, monkeypatch, mode):
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
     model = "unpriced" if mode == "unknown_rate" else "gpt-4.1-mini"
-    assert asyncio.run(run([case], tmp_path, model)) == int(mode == "refusal")
+    assert asyncio.run(run([case], tmp_path, model, version=version)) == int(mode == "refusal")
     assert seen == ["127.0.0.1", "api.openai.com"]
     report = json.loads((tmp_path / "models.json").read_text(encoding="utf-8"))
     local = report["providers"]["qwen"]
