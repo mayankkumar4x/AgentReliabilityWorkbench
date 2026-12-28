@@ -34,6 +34,8 @@ async def converse(graph, message: str) -> None:
             reply = "cancel"
         state = await graph.ainvoke(Command(resume=reply), config)
 
+    if policy := state.get("policy"):
+        print("Policy:", policy.get("passage", "unavailable"), "| Decision:", policy["decision"])
     if state.get("attempts"):
         print("Refund attempts:", " -> ".join(map(str, state["attempts"])))
     if state["status"] in ("ready", "refunded"):
@@ -50,7 +52,8 @@ async def converse(graph, message: str) -> None:
         print("Unsupported request. Try 'Refund order 101.'")
 
 
-async def simulate(message: str, fault: TimeoutKind | None, *, local: bool = False, version="v1") -> None:
+async def simulate(message: str, fault: TimeoutKind | None, *, local: bool = False, version="v1",
+                   policy_version=None, semantic=False) -> None:
     with TemporaryDirectory() as directory:
         path = Path(directory) / "shop.db"
         session = seed_shop(path)
@@ -58,7 +61,9 @@ async def simulate(message: str, fault: TimeoutKind | None, *, local: bool = Fal
         transport = RefundFaultTransport(httpx.ASGITransport(app=shop), {1: fault} if fault else {})
         print("Temporary shop only. Order 101 paid INR 1000.00. No real money moves.")
         async with httpx.AsyncClient(transport=transport, base_url="http://shop") as client:
-            await converse(build_refund_graph(client, session, local=local, version=version), message)
+            graph = build_refund_graph(client, session, local=local, version=version,
+                                       policy_version=policy_version, policy_local=local, semantic=semantic)
+            await converse(graph, message)
         show_state(path)
 
 
@@ -73,12 +78,19 @@ if __name__ == "__main__":
     parser.add_argument("--execute", action="store_true", help="Submit to a disposable shop")
     parser.add_argument("--local", action="store_true", help="Interpret the first message with local Qwen")
     parser.add_argument("--prompt", choices=REFUND_PROMPTS, default="v1")
+    parser.add_argument("--policy", help="Apply a policy revision such as 2026-02 with --execute")
+    parser.add_argument("--semantic", action="store_true", help="Use local all-minilm with --policy")
     parser.add_argument("--fault", choices=["timeout_before", "timeout_after"])
     args = parser.parse_args()
+    if args.semantic and not args.policy:
+        parser.error("--semantic requires --policy")
     if not args.local and args.prompt != "v1":
         parser.error("--prompt v2 requires --local")
+    if args.policy is not None and not args.execute:
+        parser.error("--policy requires --execute")
     if args.execute:
-        asyncio.run(simulate(args.message, args.fault, local=args.local, version=args.prompt))
+        asyncio.run(simulate(args.message, args.fault, local=args.local, version=args.prompt,
+                             policy_version=args.policy, semantic=args.semantic))
     elif args.fault:
         parser.error("--fault requires --execute")
     else:

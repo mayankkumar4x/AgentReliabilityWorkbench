@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from agent.actions import submit
+from agent.policy import check_policy
 from agent.refund import AMOUNT, COMMAND, RefundDecision, authorize_refund
 from agent.structured import ask_structured
 from mock_api.main import Session
@@ -69,6 +70,7 @@ INR_TOKEN = re.compile(rf"(?:\bINR|\bRs\.?|₹)\s*({AMOUNT})(?!\w|[.,]\d)", re.I
 
 
 class RefundState(TypedDict, total=False):
+    policy: dict
     message: str
     order_id: str
     amount_minor: int
@@ -187,8 +189,11 @@ def build_graph(*, local: bool = False, version="v1"):
 
 
 def build_refund_graph(client: httpx.AsyncClient, session: Session, *, local: bool = False, version="v1",
-                       decide: DecisionProvider | None = None):
+                       decide: DecisionProvider | None = None, policy_version: str | None = None,
+                       policy_local: bool = False, semantic: bool = False):
     """Use one fresh, application-generated thread ID per refund operation."""
+    if semantic and policy_version is None:
+        raise ValueError("Semantic retrieval requires a policy version")
     async def execute_refund(state: RefundState, config: RunnableConfig) -> RefundState:
         request = RefundRequest(order_id=state["order_id"], amount_minor=state["amount_minor"])
         try:
@@ -196,12 +201,22 @@ def build_refund_graph(client: httpx.AsyncClient, session: Session, *, local: bo
         except (PermissionError, ValueError) as exc:
             return {"status": "denied", "reason": str(exc)}
 
+        evidence = {}
+        if policy_version is not None:
+            prefix = "How much money can I get back? " if semantic else "refund amount limit "
+            policy = await check_policy(prefix + state["message"], policy_version,
+                                        request.amount_minor, local=policy_local, semantic=semantic)
+            evidence["policy"] = policy
+            if policy["decision"] != "allow":
+                reason = ("Refund exceeds the policy limit." if policy["decision"] == "deny"
+                          else "Could not verify the refund policy.")
+                return {**evidence, "status": "denied", "reason": reason}
         attempts = []
         key = config["configurable"]["thread_id"]
         receipt = await submit(client, request, key, attempts.append)
         if receipt is None:
-            return {"status": "unknown", "attempts": attempts}
-        return {"status": "refunded", "attempts": attempts, "refund_id": receipt.refund_id}
+            return {**evidence, "status": "unknown", "attempts": attempts}
+        return {**evidence, "status": "refunded", "attempts": attempts, "refund_id": receipt.refund_id}
 
     graph = _workflow("execute_refund", partial(ask_qwen, version=version) if local else decide)
     graph.add_node("execute_refund", execute_refund)

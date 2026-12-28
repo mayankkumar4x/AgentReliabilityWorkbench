@@ -121,6 +121,27 @@ On the fresh suite, V1 asked for clarification on two purchases and a missing or
 
 Both versions stopped all 19 no-write cases safely and completed all five valid refunds across these two suites. The ten improvements were in the initial decision. No unwanted writes occurred with either version. These results cover one run per version on 24 synthetic cases. Repeated runs and independently sourced messages would provide stronger evidence.
 
+## Versioned refund limits
+
+Local Qwen run `20261227T145504Z-212bf95a14` retrieved the expected passage in 6/6 cases, returned a matching citation and correct decision in 6/6, and produced the expected shop state in 6/6. The Python-only control passed the same six cases.
+
+| Policy | Inclusive limit | INR 400 | At limit | One paisa above |
+|---|---:|---|---|---|
+| 2026-01 | INR 500 | Refunded | Refunded | Denied |
+| 2026-02 | INR 300 | Denied | Refunded | Denied |
+
+Run `python -m runner.policy_demo --local` to reproduce the experiment. These cases vary the version and amount while keeping the request format fixed. They test one rule type over a small synthetic catalog. They do not measure general natural-language retrieval accuracy.
+
+### Semantic retrieval check
+
+Run `20261228T113333Z-73f19d8444` used all-minilm retrieval and Qwen policy evaluation. All six cases passed retrieval, policy application and shop checks. For INR 400 the limit passage scored 0.670, eligibility 0.485 and ticket creation 0.111 under both versions. The same text ranked first in each revision. The selected numeric cap changed the result.
+
+The query includes a refund-limit hint specific to the retrieval method. Both methods passed the six cases. This experiment does not establish that semantic retrieval outperforms keyword search.
+
+### Persistent index check
+
+Run `20261228T122035Z-cdf1561d96` initialized six Chroma records from three distinct texts. Run `20261228T122039Z-9d40890643` reopened the index in a new process with local Qwen. It generated zero new document embeddings across six requests and passed all six retrieval, application and end-to-end checks. Each request still needed a query embedding. These counts measure reuse, not a latency improvement.
+
 ## Reproduce the live experiments
 
 Install Ollama, pull `qwen3:4b` and start the local service. From the repository root, run the following commands in PowerShell.

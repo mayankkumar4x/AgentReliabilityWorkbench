@@ -113,6 +113,28 @@ Use `python -m runner.compare_refunds --suite safety` to reproduce the known fai
 
 The [GPT-4.1 mini follow-up](BENCHMARK.md#gpt-41-mini-follow-up) used `--openai` on the safety and fresh suites. V2 passed 24/24 compared with 14/24 for V1. Both versions made zero unwanted writes. The distinction matters because a model decision can improve even when the Python safeguards already prevent the unwanted action.
 
+### Retrieve and apply a changing refund limit
+
+We added two dated policy versions with different per-refund limits. The first keyword query tied the limit and eligibility passages. The graph refused all six requests. Adding the term `limit` to the query clarified which rule was needed. We kept a test that ambiguous retrieval blocks execution.
+
+Run `python -m runner.policy_demo --local` and compare the first two decisions. Only the policy version changes. Follow the passage ID in `policy.json` back to [the catalog](../policies/refunds.json). The [six-case experiment](BENCHMARK.md#versioned-refund-limits) separates retrieval errors from incorrect policy application. Tests also inject a false approval, a wrong citation and a timeout.
+
+### Add semantic retrieval
+
+We kept keyword search as the default and added `--semantic` to run a local all-minilm search before policy evaluation. Run `python -m runner.policy_demo --semantic --local` and compare the first two cases. Both rank the same passage text highest, but the dated records have different numeric limits. Check the per-passage scores in `policy.json`.
+
+### Verify local vector persistence
+
+We installed ChromaDB 1.5.9 and saved six 384-dimensional all-minilm vectors under `runs/chroma-check`. A second Python process reopened the collection and embedded only the question “How much money can I get back?” Filtering by each policy version returned the corresponding refund limit first with cosine similarity 0.5818. This was a standalone persistence check. The semantic demo still embeds its three candidate passages per request.
+
+### Reuse policy embeddings in the refund workflow
+
+We connected the semantic workflow to a separate ChromaDB collection under `runs/policy-index`. The initial request embedded the three distinct passage texts and wrote six versioned records. A second Python process reused them for all six Qwen cases. Run `python -m runner.policy_demo --semantic --local` and check the index counters in the terminal. The tests edit a temporary catalog to verify text updates, deletion, restoration and limit-only changes without touching the demo data.
+
+### Verify a single policy edit
+
+Changing only January's limit description triggered one new document embedding and one record update. For INR 400 the January similarity changed from 0.670 to 0.548. February stayed at 0.670. A second process reused the updated index with zero document embeddings generated. Both runs passed all six cases because the limit passage still ranked first and neither numeric cap changed.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.

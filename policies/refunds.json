@@ -1,0 +1,34 @@
+[
+  {
+    "version": "2026-01",
+    "topic": "refund-limit",
+    "text": "Maximum refund amount allowed for a single customer transaction.",
+    "limit_minor": 50000
+  },
+  {
+    "version": "2026-01",
+    "topic": "refund-status",
+    "text": "Refund eligibility requires a paid order. Pending orders are ineligible."
+  },
+  {
+    "version": "2026-01",
+    "topic": "ticket",
+    "text": "Opening a support ticket requires an issue description."
+  },
+  {
+    "version": "2026-02",
+    "topic": "refund-limit",
+    "text": "Refund amount limit for a single payment reversal or money back request.",
+    "limit_minor": 30000
+  },
+  {
+    "version": "2026-02",
+    "topic": "refund-status",
+    "text": "Refund eligibility requires a paid order. Pending orders are ineligible."
+  },
+  {
+    "version": "2026-02",
+    "topic": "ticket",
+    "text": "Opening a support ticket requires an issue description."
+  }
+]

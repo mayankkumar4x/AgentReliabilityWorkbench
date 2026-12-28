@@ -379,11 +379,27 @@ The [report](../runner/report.py) assigns one primary label to each failed evalu
 - Critical checks include one effect after a recovered refund, no unauthorized writes, no duplicate actions and no unsupported success claims. A deliberately weak comparison baseline is evaluated separately from the release candidate.
 - Run paid comparisons explicitly with a budget. Publish actual counts, limitations and one before/after trace. A passing scripted suite alone cannot establish live model quality.
 
+## Versioned refund limits
+
+The caller supplies a policy version separately from the customer message. After authorization and balance checks, the graph optionally calls [the policy module](../agent/policy.py) before submission. It filters the local catalog by exact version and ranks passages by distinct matching words. The lookup adds the terms `refund amount limit` to the original message because this node checks a cap. A tie, missing version, duplicate topic, unreadable catalog or non-limit passage blocks submission.
+
+The trusted limit is a positive integer in paise. A single field supplies both the maximum shown to Qwen in rupees and the integer used by Python. The policy call sends the retrieved passage, its citation and requested amount. Qwen returns a citation and an allow or deny decision. A missing response, citation mismatch or disagreement with Python stops the write. A verified denial and an unverified answer are scored differently. The normal retry loop only runs after approval.
+
+`runner.policy_demo` compares independently specified expectations against the passage ID, decision, outcome, attempts and final SQLite snapshot. The offline variant uses the same retrieval path and Python comparison without a model. Neither the synthetic limit nor the selected revision is a global shop constraint.
+
+### Semantic policy search
+
+With `--semantic`, the graph prefixes the customer message with “How much money can I get back?” to specify the purpose of the search. The [index adapter](../agent/policy_index.py) opens the persistent `refund_policies` collection under `runs/policy-index`. The citation is the record ID. Metadata holds the revision and embedding model name.
+
+Each request compares stored texts and metadata with the complete validated catalog. Ollama embeds the query and any distinct changed texts in one batch. Chroma upserts changed records and deletes obsolete IDs. The query itself is never indexed. This reconciliation scans the small catalog on each request. It assumes one writer and a stable model behind the model name.
+
+Chroma restricts search to the requested version. Python verifies returned IDs and documents against the source, converts cosine distance to similarity with `1 - distance`, and records the scores and index changes in `policy.json`. The 0.25 minimum is experimental. Ties, low scores, invalid vectors and service errors stop execution without switching to keyword search. The selected topic must match the refund limit. Only the current JSON supplies the cap.
+
 ## Phase 2 extension points
 
 | Extension | Contract change |
 | --- | --- |
-| Policy retrieval | Add `retrieve_policy(query, version)` and log passage IDs. Score retrieval and policy application separately. |
+| Policy retrieval | Implemented for per-refund caps. Extend the corpus and test ambiguous search queries before using broader policies. |
 | Model comparison | Add a provider adapter with the same decision schema. Version model settings and prices. |
 | Human approval | Add a persisted pending action with requester, frozen payload, approval status, expiry and request key. Resume once, recheck eligibility and reject edited requests. |
 

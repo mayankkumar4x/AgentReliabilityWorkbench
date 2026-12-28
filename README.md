@@ -56,6 +56,34 @@ python3.14 -m venv .venv
 
 In VS Code, use **Python: Select Interpreter** to select `.venv\Scripts\python.exe`.
 
+## Apply a versioned refund policy
+
+Run this local retrieval-augmented generation (RAG) demo with Ollama and `qwen3:4b` installed.
+
+```powershell
+python -m runner.policy_demo --local
+```
+
+The first two cases request the same INR 400 refund. The synthetic January limit is INR 500 and February's is INR 300. Each version also gets an exact-limit case and one a single paisa above the limit. The demo uses six fresh temporary shops. The opening request is scripted to isolate policy evaluation. Qwen reads one retrieved passage per case and returns a citation and decision. Python verifies both before submitting a simulated refund.
+
+Omit `--local` to check the [catalog](policies/refunds.json), retrieval and Python enforcement without inference. The printed `policy.json` records separate retrieval, policy application, HTTP attempt and shop checks. This standalone report is outside the dashboard.
+
+To test an interactive request, run `python -m runner.clarification_demo --execute --local --prompt v2 --policy 2026-02 "Refund INR 400 for order 101."`. Confirm when prompted. The application selects the policy version. With this flag, a confirmed, eligible request uses an additional local policy call. Existing runs without `--policy` preserve their original behavior.
+
+### Semantic retrieval with Ollama and ChromaDB
+
+Install the local embedding model once with `ollama pull all-minilm`. To see each passage's cosine similarity and ask Qwen to apply the winning rule, run
+
+```powershell
+python -m runner.policy_demo --semantic --local
+```
+
+The `--semantic` flag selects local embeddings. The independent `--local` flag selects Qwen for the policy decision. Omit both for the offline keyword control. The interactive demo also accepts `--semantic` alongside `--execute --policy 2026-02`. Missing models or ambiguous results block submission. See [how retrieval works](docs/LLD.md#semantic-policy-search).
+
+ChromaDB persists the policy index in `runs/policy-index/`, which Git ignores. The first search embeds each distinct passage text once, even when several revisions share the same wording. Later requests embed only the query while the catalog is unchanged. A line showing `0 document embeddings generated` means the existing index was reused.
+
+On the next semantic lookup, changed text is re-embedded and removed records are deleted. Numeric limits come directly from the current JSON, so changing only a limit needs no new document vector. This local demo is designed for a single process at a time.
+
 ## Practice a multi-turn refund request
 
 Run the [offline LangGraph demo](runner/clarification_demo.py) from PowerShell.

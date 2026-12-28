@@ -35,6 +35,7 @@ These are explicit product choices for the simulator. If a policy changes, versi
 | [Conversation benchmark](../runner/conversations.py) | Replays scripted customer replies against the same LangGraph workflow. A scripted provider or local Qwen supplies the opening decision. The observer checks question order and shop changes, then saves results for the dashboard. |
 | [Model comparison](../runner/compare_models.py) | Reuses the conversation benchmark with Qwen and OpenAI. Only the opening decision crosses the provider boundary. Customer replies, shop authorization, retries and scoring run locally. |
 | [Refund prompt comparison](../runner/compare_refunds.py) | Keeps the provider fixed and changes the opening instructions. The paired report highlights improvements and regressions on the original, safety or fresh conversations. |
+| [Policy experiment](../runner/policy_demo.py) | After shop preflight, keyword search or a persistent ChromaDB index with local all-minilm embeddings selects one versioned passage. Qwen proposes a cited decision. Python independently enforces the numeric cap from JSON before any refund POST. |
 | Refund agent | The [isolated demo](../runner/refund_demo.py) accepts scripted or local Qwen decisions and optional timeouts. The [executor](../agent/refund.py) checks explicit INR commands against a synthetic order. |
 | Evaluation | The [runner](../runner/run.py) scores scripted or local Qwen decisions on [JSON scenarios](../scenarios/), saves [local traces](../runner/trace.py) and writes [per-run reports](../runner/report.py). The [comparison runner](../runner/compare.py) evaluates two local prompts. [GitHub Actions](../.github/workflows/reliability.yml) runs the offline checks on pushes and pull requests. |
 
@@ -143,7 +144,7 @@ The first release needs a working comparison and an honest explanation of its li
 
 | Question | Extension | New evidence |
 | --- | --- | --- |
-| Can the agent apply a changing refund policy? | Retrieve versioned policy passages with retrieval-augmented generation (RAG). | Measure document retrieval separately from the final decision. |
+| Can the agent apply a changing refund policy? | Local retrieval-augmented generation (RAG) over two synthetic policy versions. | [Six boundary and policy-change cases](BENCHMARK.md#versioned-refund-limits) score retrieval and application separately. |
 | Can a cheaper model handle the same workload? | Add a second model adapter. | Compare cost per successful task and critical failures on the same cases. |
 | Can a human review high-value actions? | Persist approval state and resume only an approved, unchanged request. | Show expiry, rejection and repeated approval without duplicate effects. |
 

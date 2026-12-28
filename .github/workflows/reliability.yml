@@ -47,3 +47,6 @@ jobs:
 
       - name: Check fresh refund conversations
         run: python -m runner.conversations --suite fresh
+
+      - name: Check versioned refund limits offline
+        run: python -m runner.policy_demo
