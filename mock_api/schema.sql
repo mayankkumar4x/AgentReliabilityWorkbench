@@ -19,6 +19,19 @@ CREATE TABLE IF NOT EXISTS refunds (
 
 CREATE INDEX IF NOT EXISTS refunds_by_order ON refunds(order_id);
 
+CREATE TABLE IF NOT EXISTS refund_approvals (
+    idempotency_key TEXT PRIMARY KEY NOT NULL,
+    requester TEXT NOT NULL,
+    order_id TEXT NOT NULL REFERENCES orders(order_id),
+    amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+    expires_at INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'executed')),
+    reviewer TEXT CHECK (reviewer <> requester),
+    refund_id INTEGER UNIQUE REFERENCES refunds(refund_id),
+    CHECK ((status = 'pending') = (reviewer IS NULL)),
+    CHECK ((status = 'executed') = (refund_id IS NOT NULL))
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS tickets (
     ticket_id INTEGER PRIMARY KEY,
     idempotency_key TEXT NOT NULL CHECK (length(trim(idempotency_key)) > 0),

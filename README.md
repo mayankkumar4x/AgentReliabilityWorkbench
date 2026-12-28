@@ -56,6 +56,18 @@ python3.14 -m venv .venv
 
 In VS Code, use **Python: Select Interpreter** to select `.venv\Scripts\python.exe`.
 
+## Pause a refund for human approval
+
+```powershell
+python -m runner.approval_demo
+```
+
+This local exercise submits a scripted INR 400 request for order 101 through LangGraph. The demo shop requires an independent reviewer for refunds of INR 250 or more. HTTP 202 means the shop saved the request. At this point there should be zero refunds and zero events.
+
+Choose `later` and save the printed resume command. Run that command within 15 minutes to reopen the same request. Choose `approve` to resume execution or `reject` to deny it. Running the resume command again shows the recorded outcome. Starting the demo without a resume ID creates a separate shop.
+
+The CLI simulates requester and supervisor sessions on one laptop. It has no real staff sign-in. Only this demo enables the threshold. Other benchmarks retain their original behavior. The Git-ignored SQLite shop under `runs/approvals/<id>/` stores the request across processes.
+
 ## Apply a versioned refund policy
 
 Run this local retrieval-augmented generation (RAG) demo with Ollama and `qwen3:4b` installed.
@@ -255,7 +267,7 @@ Each case also has a `manifest.json` with the scenario fingerprint and settings,
 
 ## Initialize the local shop
 
-Run this from the repository root to create the four tables in `mock_api/shop.db` and print the orders.
+Run this from the repository root to create or upgrade the five tables in `mock_api/shop.db` and print the orders.
 
 ```powershell
 .\.venv\Scripts\python.exe -m mock_api.db
@@ -374,7 +386,7 @@ For the persistent shop, rerun `python -m mock_api.db` after upgrading. Send `PO
 
 ## SQLite design
 
-The [schema](mock_api/schema.sql) defines four tables. The API supports health checks, order lookup, simulated refunds and ticket creation.
+The [schema](mock_api/schema.sql) defines five tables. The API supports health checks, order lookup, simulated refunds, approval decisions and ticket creation.
 
 | Table | What each row represents |
 | --- | --- |

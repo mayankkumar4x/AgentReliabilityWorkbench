@@ -395,13 +395,23 @@ Each request compares stored texts and metadata with the complete validated cata
 
 Chroma restricts search to the requested version. Python verifies returned IDs and documents against the source, converts cosine distance to similarity with `1 - distance`, and records the scores and index changes in `policy.json`. The 0.25 minimum is experimental. Ties, low scores, invalid vectors and service errors stop execution without switching to keyword search. The selected topic must match the refund limit. Only the current JSON supplies the cap.
 
+## Human approval for refunds
+
+The approval demo configures both simulated sessions with a 25,000 paise threshold. The API obtains the actor and capabilities from the injected session. The initial `POST /refunds` returns 202 for eligible requests at or above the threshold. The graph ends at `pending_approval`. Only the pending shop operation persists across processes. The CLI does not require a live graph checkpoint or another model decision.
+
+The `refund_approvals` table stores the original idempotency key, requester, order, amount, expiration time, status, reviewer and receipt link. A retry must match the frozen operation even if its edited amount falls below the threshold. The shop permits INR only for this workflow.
+
+`POST /refunds/review` requires order scope, the `refunds:approve` capability, a separate actor, an unchanged payload and the original key. Rejection is final. A pending or approved operation expires 900 seconds after creation. Expiry is evaluated at review and execution time. The row keeps its last recorded status for audit.
+
+After approval, the requester repeats the original POST. The shop checks current access, status, currency, balance and expiry. SQLite serializes this check and the refund, event and executed status update in one transaction. A subsequent matching retry returns the existing receipt, including after expiry. A process that stops between approval and execution can resume without a second review.
+
 ## Phase 2 extension points
 
 | Extension | Contract change |
 | --- | --- |
 | Policy retrieval | Implemented for per-refund caps. Extend the corpus and test ambiguous search queries before using broader policies. |
 | Model comparison | Add a provider adapter with the same decision schema. Version model settings and prices. |
-| Human approval | Add a persisted pending action with requester, frozen payload, approval status, expiry and request key. Resume once, recheck eligibility and reject edited requests. |
+| Human approval | Implemented for simulated sessions. Production use would require authenticated staff identities and a trusted policy configuration. |
 
 ## First implementation checklist
 

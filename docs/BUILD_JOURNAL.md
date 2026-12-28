@@ -135,6 +135,12 @@ We connected the semantic workflow to a separate ChromaDB collection under `runs
 
 Changing only January's limit description triggered one new document embedding and one record update. For INR 400 the January similarity changed from 0.670 to 0.548. February stayed at 0.670. A second process reused the updated index with zero document embeddings generated. Both runs passed all six cases because the limit passage still ranked first and neither numeric cap changed.
 
+### Pause and resume a high-value refund
+
+Run `python -m runner.approval_demo`. Choose `later`, reopen the printed command, approve, then reopen it again. In the first cross-process check, INR 400 stayed pending with no refund or event. The next process created receipt 1, and the final process showed the same one refund and one event. The [approval tests](../tests/test_approvals.py) also exercise rejection, expiry, edited requests and concurrent resumes.
+
+Customer confirmation expresses intent. A separate reviewer grants permission to carry out an eligible high-value request. The shop independently enforces both the reviewer role and the transaction checks. The demo assumes a scripted customer request and simulates the two identities.
+
 ## Five-minute demo
 
 Use [local setup](../README.md#local-setup) once. Run these commands in PowerShell from the repository root. They use temporary shops and require no model or running web server.

@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import httpx
 
-from mock_api.services import RefundReceipt, RefundRequest, TicketReceipt, TicketRequest
+from mock_api.services import PendingApproval, RefundReceipt, RefundRequest, TicketReceipt, TicketRequest
 
 
 async def submit(
@@ -15,7 +15,7 @@ async def submit(
     observe: Callable[[int | str], None],
     *,
     replay_ticket: bool = False,
-) -> RefundReceipt | TicketReceipt | None:
+) -> RefundReceipt | TicketReceipt | PendingApproval | None:
     """Retry a timed-out refund once. None means no confirmed receipt."""
     refund = isinstance(request, RefundRequest)
     route = "/refunds" if refund else "/tickets"
@@ -35,6 +35,11 @@ async def submit(
         observe(response.status_code)
         response.raise_for_status()
         if refund:
+            if response.status_code == 202:
+                pending = PendingApproval.model_validate_json(response.content)
+                if (pending.order_id, pending.amount_minor) != (request.order_id, request.amount_minor):
+                    raise ValueError("Approval does not match the request")
+                return pending
             receipt = RefundReceipt.model_validate_json(response.content)
             if (receipt.order_id, receipt.amount_minor, receipt.currency) != (
                 request.order_id, request.amount_minor, "INR"

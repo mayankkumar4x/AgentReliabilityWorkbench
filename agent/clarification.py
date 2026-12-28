@@ -17,7 +17,7 @@ from agent.policy import check_policy
 from agent.refund import AMOUNT, COMMAND, RefundDecision, authorize_refund
 from agent.structured import ask_structured
 from mock_api.main import Session
-from mock_api.services import RefundRequest
+from mock_api.services import PendingApproval, RefundRequest
 
 
 MISSING_AMOUNT = re.compile(
@@ -75,7 +75,8 @@ class RefundState(TypedDict, total=False):
     order_id: str
     amount_minor: int
     status: Literal["missing_amount", "invalid_amount", "cancelled", "unsupported",
-                    "ready", "denied", "refunded", "unknown", "model_error"]
+                    "ready", "denied", "refunded", "unknown", "model_error", "pending_approval"]
+    expires_at: int
     proposal: str
     reason: str
     attempts: list[int | str]
@@ -214,6 +215,9 @@ def build_refund_graph(client: httpx.AsyncClient, session: Session, *, local: bo
         attempts = []
         key = config["configurable"]["thread_id"]
         receipt = await submit(client, request, key, attempts.append)
+        if isinstance(receipt, PendingApproval):
+            return {**evidence, "status": "pending_approval", "expires_at": receipt.expires_at,
+                    "attempts": attempts}
         if receipt is None:
             return {**evidence, "status": "unknown", "attempts": attempts}
         return {**evidence, "status": "refunded", "attempts": attempts, "refund_id": receipt.refund_id}

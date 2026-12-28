@@ -29,7 +29,8 @@ These are explicit product choices for the simulator. If a policy changes, versi
 | Dashboard | The [offline dashboard](../runner/dashboard.py) presents saved runs, prompt comparisons, failure details and repeated trials. It reads files locally without starting the model or the shop. |
 | [FastAPI shop](../mock_api/main.py) | Health, order lookup, refunds and ticket creation are implemented. A synthetic session limits access. |
 | [Ticket demo](../runner/ticket_demo.py) | Local Qwen proposes a ticket. Python validates the complaint and can replay it in a disposable shop with no refund permission. |
-| [SQLite schema](../mock_api/schema.sql) | [Local setup](../mock_api/db.py) creates four tables and seeds paid, pending and cancelled orders. [Order lookup](../mock_api/services.py) calculates balances from stored refunds. |
+| [SQLite schema](../mock_api/schema.sql) | [Local setup](../mock_api/db.py) creates five tables and seeds paid, pending and cancelled orders. [Order lookup](../mock_api/services.py) calculates balances from stored refunds. |
+| [Human approval demo](../runner/approval_demo.py) | The shop stores a pending high-value refund. A separate simulated supervisor session reviews it. The requester resumes the frozen operation using its original key. |
 | [Lookup agent](../agent/lookup.py) | Read-only CLI with scripted, Ollama and OpenAI modes. [Two local Qwen3 examples](LLD.md#local-observations--25-december-2026) ran successfully after an adapter fix. Hosted evaluation is planned. |
 | [Clarification demo](../agent/clarification.py) | LangGraph uses a deterministic parser by default. In local model mode, Qwen interprets the opening message and Python checks the proposed values and asks for confirmation. Optional execution uses the shared refund policy and retry logic against a temporary FastAPI shop. |
 | [Conversation benchmark](../runner/conversations.py) | Replays scripted customer replies against the same LangGraph workflow. A scripted provider or local Qwen supplies the opening decision. The observer checks question order and shop changes, then saves results for the dashboard. |
@@ -146,7 +147,7 @@ The first release needs a working comparison and an honest explanation of its li
 | --- | --- | --- |
 | Can the agent apply a changing refund policy? | Local retrieval-augmented generation (RAG) over two synthetic policy versions. | [Six boundary and policy-change cases](BENCHMARK.md#versioned-refund-limits) score retrieval and application separately. |
 | Can a cheaper model handle the same workload? | Add a second model adapter. | Compare cost per successful task and critical failures on the same cases. |
-| Can a human review high-value actions? | Persist approval state and resume only an approved, unchanged request. | Show expiry, rejection and repeated approval without duplicate effects. |
+| Can a human review high-value actions? | Opt-in persistent refund approval in the simulated shop. | [Approval tests](../tests/test_approvals.py) cover expiry, rejection, unchanged requests and concurrent retries. |
 
 The first Phase 2 dashboard uses the existing trace files. Consider PostgreSQL and workers when multiple concurrent runs need shared storage. Keep the local workflow available.
 

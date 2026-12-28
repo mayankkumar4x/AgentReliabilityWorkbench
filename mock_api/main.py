@@ -8,6 +8,9 @@ from fastapi.responses import JSONResponse
 from .db import LOCAL_DB
 from .services import (
     OrderDetails,
+    PendingApproval,
+    Review,
+    review_refund,
     RefundReceipt,
     ShopRejected,
     TicketReceipt,
@@ -23,9 +26,11 @@ from .services import (
 class Session:
     allowed_order_ids: frozenset[str]
     capabilities: frozenset[str]
+    actor: str | None = None
 
 
-def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None) -> FastAPI:
+def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None,
+               approval_threshold: int | None = None) -> FastAPI:
     app = FastAPI(title="Mock Shop API")
 
     @app.exception_handler(HTTPException)
@@ -95,16 +100,27 @@ def create_app(*, db_path: Path = LOCAL_DB, session: Session | None = None) -> F
             response.status_code = 200
         return receipt
 
-    @app.post("/refunds", status_code=201, responses={200: {"model": RefundReceipt}})
+    @app.post("/refunds/review")
+    def review(payload: Review, key: str = Depends(require_key)) -> dict[str, str]:
+        require_access(payload.order_id, "refunds:approve")
+        if not session.actor:
+            raise HTTPException(status_code=403, detail="reviewer_identity_required")
+        return {"status": review_refund(db_path, payload, key, session.actor)}
+
+    @app.post("/refunds", status_code=201, responses={200: {"model": RefundReceipt},
+                                                     202: {"model": PendingApproval}})
     def refund(
         payload: RefundRequest,
         response: Response,
         key: str = Depends(require_key),
-    ) -> RefundReceipt:
+    ) -> RefundReceipt | PendingApproval:
         """Create a refund or return the receipt for a matching retry."""
         require_access(payload.order_id, "refunds:write")
-        receipt, created = issue_refund(db_path, payload, key)
-        if not created:
+        receipt, created = issue_refund(db_path, payload, key, requester=session.actor,
+                                        approval_threshold=approval_threshold)
+        if isinstance(receipt, PendingApproval):
+            response.status_code = 202
+        elif not created:
             response.status_code = 200
         return receipt
 
