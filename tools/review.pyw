@@ -63,7 +63,10 @@ def refresh():
     ))
     pending = 0
     for name in sorted(names):
-        if not name or Path(name).suffix not in {".py", ".md", ".sql", ".txt", ".yml", ".yaml"}:
+        if not (Path(name).suffix in {".py", ".md", ".sql", ".txt", ".yml", ".yaml"}
+                or name == "runner/dashboard.html"
+                or Path(name).match("scenarios/*.json")
+                or Path(name).match("scenarios/heldout/*.json")):
             continue
         path = target(name)
         old = git("show", f"{revision}:{name}") if name in tracked else None
@@ -73,6 +76,8 @@ def refresh():
         if last:
             _, action, previous, result = last
             if new == result:
+                if not show_reviewed.get():
+                    continue
                 status = action
                 old = previous
             else:
@@ -172,7 +177,7 @@ def apply(action):
             tmp.write(result)
         os.replace(tmp.name, path)
     refresh()
-    if action == "Undone":
+    if action == "Undone" and listing.exists(name):
         listing.selection_set(name)
     if listing.selection():
         listing.see(listing.selection()[0])
@@ -185,6 +190,7 @@ root.minsize(810, 480)
 root.report_callback_exception = lambda kind, error, trace: messagebox.showerror("Review", str(error))
 files = {}
 summary, heading = tk.StringVar(), tk.StringVar()
+show_reviewed = tk.BooleanVar(value=False)
 bar = ttk.Frame(root, padding=12)
 bar.pack(fill="x")
 ttk.Label(bar, text="Review changes", font=("Segoe UI", 15, "bold")).pack(side="left")
@@ -192,6 +198,8 @@ ttk.Label(bar, textvariable=summary, padding=12).pack(side="left")
 ttk.Button(bar, text="Refresh", command=refresh).pack(side="right")
 keep_all = ttk.Button(bar, text="Keep All", command=lambda: accept(files), state="disabled")
 keep_all.pack(side="right", padx=6)
+ttk.Checkbutton(bar, text="Show reviewed", variable=show_reviewed,
+                command=refresh).pack(side="right", padx=6)
 footer = ttk.Frame(root, padding=10)
 footer.pack(side="bottom", fill="x")
 ttk.Label(footer, text="Closing leaves changes on disk. Undo reverts the whole file.").pack(side="left")
