@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Reliability Workbench</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+<script defer src="demos.js"></script>
+<script defer src="benchmarks.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg width="34" height="36" viewBox="0 0 36 36" fill="none"><path d="M1 24 18 15 35 24 18 34Z" fill="#4338ba"/><path d="M1 17 18 8 35 17 18 27Z" fill="#9688ff" stroke="white" stroke-width="2"/><path d="M1 10 18 1 35 10 18 20Z" fill="#6047f6"/></svg>Agent Workbench</div>
+<nav></nav><div class="end"><span class="live">Local</span><button data-do="guide">Demo guide</button></div>
+</div></header>
+<main class="wrap">
+<div id="heading"></div>
+<section id="sim">
+<div class="grid">
+<article><div class="top"><h2 data-icon="bag">Storefront</h2><select id="current" aria-label="Selected order"></select></div><div id="shop"></div></article>
+<article class="console">
+<div class="top"><h2 data-icon="bot">Agent console</h2><div class="end"><select id="engine" aria-label="Refund agent"><option value="scripted">Scripted</option><option value="local">Qwen 3 · 4B</option></select><button data-do="settings" aria-label="Agent settings" title="Agent settings"></button></div></div>
+<div id="messages" aria-live="polite"></div>
+<small id="agentMode"></small>
+<div id="quick"></div>
+<form id="chat"><input aria-label="Message" id="message" autocomplete="off" maxlength="320" required><button class="primary" aria-label="Send"></button></form>
+</article>
+</div>
+<article class="activity"><div class="top"><h2 data-icon="pulse">Activity</h2><button data-do="records" class="link">View records ↗</button></div><div id="activity"></div></article>
+</section>
+<section id="approvals" hidden></section>
+<section id="tools" hidden>
+<div class="grid">
+<article>
+<div class="top"><h2 data-icon="bot">Try a tool</h2><button id="checkModels">Check models</button></div>
+<form id="example" class="pad">
+<small id="modelStatus" role="status"></small>
+<div class="pair">
+<label>Task<select id="task"><option value="refund">Issue refund</option><option value="ticket">Create ticket</option><option value="lookup">Look up order</option><option value="chat">Ask Qwen</option></select></label>
+<label>Engine<select id="demoEngine"><option value="scripted">Scripted · offline</option><option value="local">Local Qwen</option><option value="structured">Qwen · structured JSON</option><option value="hosted">OpenAI · paid</option></select></label>
+</div>
+<label>Customer message<textarea id="sample" rows="3" required maxlength="500"></textarea></label>
+<button type="button" id="swap" class="link">Try missing order number</button>
+<label>Simulated fault<select id="demoFault"></select></label>
+<label class="check"><input type="checkbox" id="replay"> Replay the same submission and key</label>
+<small id="hint"></small>
+<button class="primary" id="tryTool">Run demo</button>
+</form></article>
+<article><div class="top"><h2 data-icon="pulse">What happened</h2></div>
+<div id="demoResult" aria-live="polite" class="pad"></div></article>
+</div>
+<article class="activity">
+<div class="top"><h2 data-icon="shield">Refund policy library</h2><button data-do="policyDemo">Test retrieval →</button></div>
+<div id="catalog"></div>
+</article>
+</section>
+<section id="records" hidden><article><div class="top"><select id="table" aria-label="Record type"></select><input type="search" id="search" placeholder="Search records…" aria-label="Search records"></div><div id="rows"></div></article></section>
+<section id="bench" hidden>
+<article class="pad">
+<form id="run">
+<label>Test suite<select id="suite"><option value="demo">Timeout walkthrough</option><option value="development">Shop · development</option><option value="heldout">Shop · held-out</option><option value="refunds">Refund conversations</option><option value="safety">Safety</option><option value="fresh">Fresh prompts</option><option value="policy">Policy retrieval</option></select></label>
+<label>Evaluation mode<select id="mode"><option value="scripted">Scripted · offline</option><option value="local">Local Qwen</option><option value="compare">Qwen · V1 vs V2</option><option value="hosted">OpenAI · paid</option><option value="hosted_compare">OpenAI · V1 vs V2 · paid</option><option value="providers">Qwen vs OpenAI · paid</option></select></label>
+<label>Prompt<select id="version"><option value="v2">V2</option><option value="v1">V1</option></select></label>
+<label>Trials per case<input type="number" id="trials" min="1" max="10" value="1" required></label>
+<label>Retrieval<select id="benchRetrieval"><option value="keyword">Keyword</option><option value="semantic">Semantic · all-minilm</option></select></label>
+<button class="primary" id="launch">Run benchmark</button>
+</form><small id="suiteHint"></small>
+<details id="preview"><summary>Preview test cases and prompts</summary><div id="examples"></div></details>
+<p id="job" role="status"></p></article>
+<article class="activity"><div class="top"><h2 data-icon="chart">Results</h2>
+<div id="filters" hidden><select id="kind" aria-label="Filter saved runs"><option value="all">All runs</option><option value="comparison">Prompt comparisons</option><option value="providers">Model comparisons</option><option value="trials">Repeated trials</option><option value="policy">Policy checks</option><option value="demo">Timeout walkthroughs</option></select>
+<select aria-label="Saved run" id="saved"></select></div></div><div id="results"></div></article>
+</section>
+</main>
+<dialog id="settings"><h2>Agent settings</h2>
+<p>Settings apply to the next refund request. Amounts of ₹250 or more require supervisor review.</p>
+<label>Refund workflow<select id="workflow"><option value="execute">Confirm and submit to the simulator</option><option value="practice">Practice only · stop before validation</option></select></label>
+<label>Qwen prompt<select id="agentPrompt"><option value="v2">V2 · safeguards</option><option value="v1">V1 · original</option></select></label>
+<label>Policy version<select id="policy"><option>2026-01</option><option>2026-02</option></select></label>
+<label>Retrieval<select id="retrieval"><option value="keyword">Keyword</option><option value="semantic">Semantic · all-minilm + ChromaDB</option></select></label>
+<label>Simulated fault on initial submission<select id="fault"><option value="none">No fault</option><option value="timeout_before">Timeout before commit</option><option value="timeout_after">Timeout after commit</option><option value="both">Lose both receipts</option></select></label>
+<form method="dialog"><button class="primary">Done</button></form></dialog>
+<dialog id="guide"><h2>Try a refund in three steps</h2>
+<ol><li>Pick a product, place the order and click <b>Simulate payment</b>. All money and roles are simulated.</li>
+<li>Click <b>Request refund</b>, enter <b>400</b> under policy 2026-01 and confirm. In Approvals, act as the supervisor and approve it.</li>
+<li>Check Records for one refund. Then try ₹200 with “Timeout after commit” in agent settings. Watch the retry return the same receipt.</li></ol>
+<p>For a quick offline presentation, open <b>Benchmarks → Timeout walkthrough</b> and run it. Select a scenario to show the trace. Try <b>Tool demos</b> for ticket replay, Qwen tool calls and the policy library.</p>
+<p>Scripted decisions run offline. Start the Ollama app for Qwen or semantic retrieval. Benchmarks use separate temporary shops.</p>
+<form method="dialog"><button class="primary">Got it</button></form></dialog>
+<div id="toast" role="alert" hidden></div>
+</body></html>

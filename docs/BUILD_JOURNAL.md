@@ -207,6 +207,18 @@ Local run IDs for the development comparison, held-out comparison and repeated t
 - Compared two prompts for Qwen3 4B through Ollama, improving end-to-end task success from 3/12 to 10/12 on a held-out set of 12 synthetic requests.
 - Automated 75 tests in GitHub Actions and enforced separate line and branch coverage thresholds, achieving 90.02% line coverage and 85.12% branch coverage.
 
+## Browser simulator and benchmark controls
+
+The CLI demos used separate temporary shops. For a live walkthrough, we needed to follow one purchase from payment through supervisor review and see the resulting database records. [The studio](../runner/studio.py) serves a browser interface and keeps a separate SQLite shop. The refund workflow reuses the graph, policy checks, retry transport and approval service. Benchmarks still run on isolated fixtures so comparisons stay repeatable.
+
+Run `python -m runner.studio` and follow the [walkthrough](../README.md#interactive-shop-simulator). In Chrome, a simulated ₹2,499 order followed by an approved ₹400 refund left ₹2,099 available. The browser launched the scripted suite and displayed 12/12 passing cases with zero duplicate refund cases. The offline tests in [test_studio.py](../tests/test_studio.py) also cover replay, rejection, policy denial and lost receipts. These results measure the scripted path. Model quality requires a separate live run.
+
+### Browser demo coverage
+
+Double-click **Start Workbench.cmd** on the configured Windows laptop. The [browser guide](../README.md#interactive-shop-simulator) maps the demo controls to the CLI capabilities. The launcher runs a single loopback server. **Tool demos** uses temporary shops, **Simulator** persists purchases and approvals, and **Benchmarks** saves reports separately.
+
+Chrome verified a lost refund receipt and a replayed ticket with one committed row each. The offline walkthrough passed 4/4 cases. Semantic retrieval with local all-minilm, a temporary Chroma index and Python policy decisions passed 6/6 cases. We also exercised local Qwen native and structured refunds, a ticket and a lookup. Hosted controls were tested with simulated providers and saved reports to avoid new API charges.
+
 ## How to update this journal
 
 For each milestone, record the problem, implementation, command to reproduce it, measured result with denominator, remaining limitation and commit or run link. Keep old results attached to the version that produced them. Describe planned features separately until they have been implemented and verified.

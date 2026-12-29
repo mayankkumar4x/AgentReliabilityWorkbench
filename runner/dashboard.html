@@ -144,11 +144,11 @@ function show(mode,focusName){
   $("picker").disabled=!active;
   $("summary").innerHTML="";
   $("subtitle").textContent=active?describe(active):"No saved results";
-  $("foot").textContent=(active?"runs/"+active.id+"   ·   ":"")+"Regenerate with python -m runner.dashboard after new runs."+
+  $("foot").textContent=(active?"runs/"+active.id+"   ·   ":"")+(location.protocol==="file:"?"Regenerate with python -m runner.dashboard after new runs.":"Refresh after new runs.")+
       (data.skipped?" Unreadable reports skipped: "+data.skipped:"");
   if(!active){
     const cmd=mode==="comparisons"?"runner.compare":"runner.run --local --prompt v2 --trials 3";
-    $("content").innerHTML='<div class="panel empty">Run <code>python -m '+cmd+'</code> with Ollama, then rebuild the dashboard.</div>';
+    $("content").innerHTML=location.protocol==="file:"?'<div class="panel empty">Run <code>python -m '+cmd+'</code> with Ollama, then rebuild the dashboard.</div>':'<div class="panel empty">Use Benchmarks in Agent Workbench to start a prompt comparison or repeated trials.</div>';
     return;
   }
   if(mode==="runs") explorer(focusName);
@@ -267,7 +267,12 @@ function trials(){
     table(["Scenario","Passed","Proposals","Primary failures","Inspect"],rows)+'</section>';
   bindLinks();
 }
-show("runs");
+const params=new URLSearchParams(location.search);
+for(const mode of modes){
+  const index=data[mode].findIndex(item=>item.id===params.get(mode));
+  if(index>=0) selected[mode]=index;
+}
+show(modes.includes(params.get("view"))?params.get("view"):"runs",params.get("case"));
 </script>
 </body>
 </html>

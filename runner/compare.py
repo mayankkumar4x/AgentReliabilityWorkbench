@@ -76,9 +76,9 @@ def compare(directory: Path, cases, trials=1, *, model=MODEL) -> dict:
     return result
 
 
-async def main(split="development", trials=1) -> int:
+async def main(split="development", trials=1, *, directory=None) -> int:
     cases = load_cases(SUITES[split])
-    directory = new_run()
+    directory = directory or new_run()
     commit = current_commit()
     for version in ("v1", "v2"):
         folder = directory / version

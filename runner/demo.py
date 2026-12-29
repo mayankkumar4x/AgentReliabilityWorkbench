@@ -16,9 +16,13 @@ EXAMPLES = {
 }
 
 
-async def main() -> int:
+def demo_cases():
     suite = {case.name: case for case in load_cases()}
-    cases = [suite[name] for name in EXAMPLES]
+    return [suite[name] for name in EXAMPLES]
+
+
+async def main() -> int:
+    cases = demo_cases()
     directory = new_run()
     print("Offline demo | Scripted refund proposal | Fresh shop per case")
     print(cases[0].message, flush=True)

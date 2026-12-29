@@ -25,8 +25,8 @@ COMPLAINT = re.compile(
 )
 
 
-async def prepare_ticket(message: str) -> TicketRequest | None:
-    decision = await ask_structured(
+async def decide_ticket(message: str) -> TicketDecision:
+    return await ask_structured(
         message,
         "Select create_ticket only for a direct request to open a support ticket or "
         "complaint with an order ID and issue. Copy the numeric order ID as a string. "
@@ -34,6 +34,10 @@ async def prepare_ticket(message: str) -> TicketRequest | None:
         "actions choose unsupported. Use an empty string for a missing ID.",
         TicketDecision,
     )
+
+
+async def prepare_ticket(message: str) -> TicketRequest | None:
+    decision = await decide_ticket(message)
     print("Qwen proposed:", decision.model_dump_json())
     return validate_ticket(message, decision)
 

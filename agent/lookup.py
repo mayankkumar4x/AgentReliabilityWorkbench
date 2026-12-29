@@ -166,7 +166,7 @@ async def decide_local(message: str) -> Decision:
     return Decision(name=function.name, arguments=json.dumps(function.arguments))
 
 
-async def execute(message: str, decision: Decision) -> str:
+async def execute(message: str, decision: Decision, *, shop_app=None) -> str:
     if decision.name != "get_order":
         NoArgs.model_validate_json(decision.arguments)
         if decision.name == "clarify":
@@ -180,7 +180,7 @@ async def execute(message: str, decision: Decision) -> str:
 
     # The real shop route enforces the session, even in an offline demo.
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://shop"
+        transport=httpx.ASGITransport(app=shop_app or app), base_url="http://shop"
     ) as shop:
         response = await shop.get(f"/orders/{order_id}")
     if response.status_code == 403:

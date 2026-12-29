@@ -4,11 +4,40 @@ How can a support agent recover when a shop processes a refund but the request t
 
 **[Read the benchmark report](docs/BENCHMARK.md)** · Qwen3 4B passed 3/12 held-out cases with the original prompt and 10/12 with the revised prompt. Both remaining failures involved missing information.
 
-After [local setup](#local-setup), run the offline demo to see how one refund request behaves under four different conditions.
+## Interactive shop simulator
+
+**On Windows**, after [local setup](#local-setup), double-click **Start Workbench.cmd** in the project folder. The launcher opens your browser. Keep the small Agent Workbench window open during the demo. Use **Open in browser** to reopen the page and **Stop workbench** to shut it down.
+
+For a two-minute walkthrough, choose **Benchmarks → Timeout walkthrough → Run benchmark**. Compare the refund rows after each timeout and select a scenario to see the trace. This works without a model or an API key.
+
+| Browser view | What you can demonstrate |
+| --- | --- |
+| Simulator | Place, pay for or cancel an order. Check status, open a ticket and practice or execute a multi-turn refund with optional Qwen V1/V2, retrieval and simulated timeouts. |
+| Tool demos | Try a scripted or model-driven lookup, ticket replay, native vs structured refund decisions and local chat. Inspect the versioned policy library. |
+| Approvals | Leave a request pending, return later, approve or reject it and check its recorded status. |
+| Records | Filter the simulator's orders, payments, refunds, tickets, approvals, events and agent operations. |
+| Benchmarks | Run the timeout walkthrough, development, held-out, conversation, safety, fresh or policy suite. Preview current scenarios, filter saved results and open individual traces. |
+
+For a terminal launch, run the following from the repository root and stop it with Ctrl+C.
 
 ```powershell
-.\.venv\Scripts\python.exe -m runner.demo
+.\.venv\Scripts\python.exe -m runner.studio
 ```
+
+Open [Agent Workbench](http://127.0.0.1:8765) and select **Demo guide**. The terminal launcher accepts `--port 8766` if the default port is occupied.
+
+1. In **Simulator**, choose a product and quantity, place an order and simulate payment. The server calculates the price. No card details or real payments are involved.
+2. Click **Request refund**, enter `400` and confirm with policy 2026-01. In **Approvals**, act as the supervisor. Approve the request and check **Records → Refunds** for a single receipt. Try rejecting a second request.
+3. Reopen the order from **Records**. In agent settings choose **Timeout after commit** and request ₹200. The initial write succeeds and loses its response. The retry returns HTTP 200. Compare Activity with the refund rows. The fault applies to initial submissions, so use an amount below the ₹250 review threshold.
+4. In **Benchmarks**, run the offline refund conversations, expand checks and open the trace dashboard. Benchmarks use temporary shops and save reports under `runs/`. Select a saved run to inspect earlier results. For paired runs, both versions appear under the same run ID.
+
+Scripted mode uses Python rules. The refund console also accepts commands such as `Refund INR 100 for order 1001.` using the selected order number. Qwen mode uses local Ollama for the opening refund decision and policy recommendation. The simulator's status and ticket buttons call the shop directly. For model-driven status and ticket examples, use **Tool demos**, which creates a fresh order 101 on each run. Open the Ollama app and select **Check models** to check local availability.
+
+- For RAG, choose **Policy retrieval**. Select keyword search or semantic search with `all-minilm` and ChromaDB independently of the decision engine. Expand **Policy evidence** for the retrieved passage ID, versioned limit, similarity scores and index changes where available.
+- For reproducibility, choose **Shop · held-out**, **Local Qwen** or **Qwen · V1 vs V2**, and set trials per case to 3. Select **Repeated trials** in the results. Use the saved-run filter to show earlier experiments instantly.
+- OpenAI lookup and hosted evaluations need `OPENAI_API_KEY` and confirmation before sending messages. Use synthetic data only. The shipped conversation suites send 12 hosted requests for a single prompt or provider comparison and 24 for both prompts. Charges may apply.
+
+This is a single-user loopback demo with simulated roles. Keep it local. The shop and review queue persist in `runs/studio/shop.db`. Unfinished chat turns live in memory for up to 15 minutes and the browser loses the chat on refresh. Check Records before repeating a request.
 
 ## Open the dashboard
 
@@ -42,7 +71,7 @@ Start with the [lost refund response](docs/HLD.md#a-failure-worth-demonstrating)
 2. Run scripted decisions or local Qwen against the same scenarios, including lost responses and replayed requests.
 3. Check receipts and database changes, classify failures and compare prompts across repeated trials.
 
-The evaluation loop uses Python. The separate order lookup demo also supports a hosted model. See the [roadmap](docs/HLD.md#roadmap) for planned extensions.
+Python scores the outcomes. The conversation suites and the separate order lookup demo also support a hosted model. See the [roadmap](docs/HLD.md#roadmap) for planned extensions.
 
 ## Local setup
 
@@ -66,7 +95,7 @@ This local exercise submits a scripted INR 400 request for order 101 through Lan
 
 Choose `later` and save the printed resume command. Run that command within 15 minutes to reopen the same request. Choose `approve` to resume execution or `reject` to deny it. Running the resume command again shows the recorded outcome. Starting the demo without a resume ID creates a separate shop.
 
-The CLI simulates requester and supervisor sessions on one laptop. It has no real staff sign-in. Only this demo enables the threshold. Other benchmarks retain their original behavior. The Git-ignored SQLite shop under `runs/approvals/<id>/` stores the request across processes.
+The CLI simulates requester and supervisor sessions on one laptop. It has no real staff sign-in. The CLI approval demo and the browser simulator enable the threshold. Other benchmarks retain their original behavior. The Git-ignored SQLite shop under `runs/approvals/<id>/` stores the CLI request across processes.
 
 ## Apply a versioned refund policy
 
@@ -392,6 +421,7 @@ The [schema](mock_api/schema.sql) defines five tables. The API supports health c
 | --- | --- |
 | `orders` | A simulated purchase with a payment status, amount, and currency |
 | `refunds` | A completed refund linked to an order and a unique request key |
+| `refund_approvals` | A review request with an expiry, reviewer and decision |
 | `tickets` | A support case linked to an order |
 | `side_effects` | A record of one refund or ticket creation that took effect |
 

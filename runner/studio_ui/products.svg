@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="steel" x2=".85" y2=".4"><stop stop-color="#b4b4cf"/><stop offset=".25" stop-color="#575876"/><stop offset=".62" stop-color="#252641"/><stop offset=".83" stop-color="#50526c"/><stop offset="1" stop-color="#191931"/></linearGradient>
+<linearGradient id="foam" x2=".6" y2="1"><stop stop-color="#494964"/><stop offset="1" stop-color="#0b0b1b"/></linearGradient>
+<linearGradient id="orange" x2="0" y2="1"><stop stop-color="#ffb383"/><stop offset=".26" stop-color="#ff7d40"/><stop offset=".83" stop-color="#cd421c"/><stop offset="1" stop-color="#86251c"/></linearGradient>
+<linearGradient id="body" x2=".2" y2="1"><stop stop-color="#fffef6"/><stop offset=".78" stop-color="#eee7d8"/><stop offset="1" stop-color="#c1bbad"/></linearGradient>
+<radialGradient id="glass" cx=".32" cy=".25"><stop stop-color="#92cacc"/><stop offset=".34" stop-color="#394864"/><stop offset=".8" stop-color="#101225"/><stop offset="1" stop-color="#242639"/></radialGradient>
+<pattern id="holes" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".85"/><circle cx="3" cy="3" r=".85"/></pattern>
+<filter id="blur" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="5"/></filter>
+<ellipse id="shade" cx="103" cy="129" rx="54" ry="6" fill="#211727" opacity=".28" filter="url(#blur)"/>
+<g id="cup">
+<rect width="32" height="54" rx="14" fill="url(#foam)"/>
+<rect x="-6" y="-1" width="24" height="54" rx="12" fill="url(#steel)"/>
+<ellipse cx="2" cy="26" rx="11" ry="22" fill="#292940" stroke="#74748d"/>
+<ellipse cx="1" cy="26" rx="8" ry="18" fill="url(#steel)"/>
+<path d="M-2 8V-9" stroke="#aaaaca" stroke-width="4" stroke-linecap="round"/>
+</g>
+</defs>
+<symbol id="headphones" viewBox="0 0 200 150">
+<use href="#shade"/>
+<g transform="rotate(-16 100 76)">
+<path d="M46 91C12 -5 182 -10 154 92" stroke="#141327" stroke-width="12" fill="none"/>
+<path d="M43 85C16 -12 180 -14 157 85" stroke="url(#steel)" stroke-width="11" fill="none"/>
+<path d="M44 55C53 8 134 -5 155 51" fill="none" stroke="url(#foam)" stroke-width="14" stroke-linecap="round"/>
+<path d="M43 51C58 7 129 0 153 45" fill="none" stroke="#87879d" stroke-width="2"/>
+<use href="#cup" transform="translate(42 80) rotate(-14)"/>
+<use href="#cup" transform="translate(155 78) rotate(14) scale(-1.2 1.08)"/>
+</g></symbol>
+<symbol id="speaker" viewBox="0 0 200 150">
+<use href="#shade"/>
+<g transform="rotate(-16 100 78)">
+<path d="M62 52Q24 9 21 32T47 71" fill="none" stroke="#be421d" stroke-width="6"/>
+<rect x="29" y="42" width="144" height="76" rx="35" fill="url(#orange)"/>
+<rect x="38" y="43" width="125" height="74" rx="27" fill="url(#holes)" opacity=".55"/>
+<ellipse cx="154" cy="80" rx="23" ry="37" fill="url(#orange)" stroke="#ff965b" stroke-width="2"/>
+<ellipse cx="156" cy="80" rx="17" ry="29" fill="#872f21"/>
+<ellipse cx="158" cy="80" rx="15" ry="26" fill="url(#orange)"/>
+<path d="M61 77h12m33 0h12m-6 -6v12" stroke="#923820" stroke-width="5" stroke-linecap="round"/>
+<path d="M61 75h12m33 0h12m-6 -6v12" stroke="#ffdfba" stroke-width="4" stroke-linecap="round"/>
+<path d="M85 69v13l10 -7z" fill="#ffdfba"/>
+</g></symbol>
+<symbol id="camera" viewBox="0 0 200 150">
+<use href="#shade"/>
+<g transform="rotate(10 100 75)">
+<rect x="37" y="32" width="132" height="91" rx="16" fill="#a2a298"/>
+<rect x="32" y="28" width="129" height="94" rx="15" fill="url(#body)"/>
+<rect x="46" y="24" width="41" height="4" rx="2" fill="#747675"/>
+<rect x="32" y="74" width="129" height="25" fill="#454748"/>
+<rect x="40" y="37" width="33" height="18" rx="4" fill="#cbc8bd"/>
+<path d="M43 41h27m-27 4h27m-27 4h27" stroke="white" stroke-width="2"/>
+<rect x="124" y="37" width="25" height="20" rx="5" fill="#323337"/>
+<rect x="127" y="40" width="19" height="14" rx="4" fill="url(#glass)"/>
+<circle cx="53" cy="72" r="10" fill="#aaa699"/><circle cx="52" cy="70" r="9" fill="url(#orange)"/>
+<path d="M43 110h104" stroke="#61605a" stroke-width="4" stroke-linecap="round"/>
+<circle cx="103" cy="77" r="33" fill="url(#steel)"/>
+<circle cx="98" cy="75" r="31" fill="#22252b" stroke="#767b79" stroke-width="2"/>
+<circle cx="98" cy="75" r="23" fill="#10101c" stroke="#959697"/>
+<circle cx="98" cy="75" r="17" fill="url(#glass)"/>
+<circle cx="92" cy="67" r="4" fill="white" opacity=".58"/>
+</g></symbol></svg>
